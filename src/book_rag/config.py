@@ -23,6 +23,7 @@ class BookRagConfig:
     rerank_enabled: bool = True  # cross-encoder 重排（BOOK_RAG_RERANK=0 可关）
     candidate_pool: int = 20  # 每本书向量 / BM25 各自取的候选数（top N）
     rerank_candidates: int = 20  # RRF 融合后进入 cross-encoder 的候选数（top M）
+    reader_base_url: str = "http://127.0.0.1:8000"
 
     @classmethod
     def from_env(cls) -> BookRagConfig:
@@ -55,4 +56,7 @@ class BookRagConfig:
             index_dir=index_dir,
             clean_matter=clean_matter,
             rerank_enabled=rerank_enabled,
+            reader_base_url=os.environ.get(
+                "BOOK_RAG_READER_BASE_URL", "http://127.0.0.1:8000"
+            ).rstrip("/"),
         )

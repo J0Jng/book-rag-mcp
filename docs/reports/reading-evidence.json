@@ -1,0 +1,127 @@
+{
+  "books": [
+    {
+      "source": "library/工作、消费主义和新穷人.md",
+      "book_hash": "ed8e9833015a8b6293a1a378ecb72dec5a119ea49b9e062125a74884bd15ea4a",
+      "index_revision": "ed859070da556d8709363684f991360dc8f67d9829ba0cccc533b26001bb1882",
+      "chunks_verified": 271,
+      "reading_sections": 9,
+      "excluded_readable_sections": 2
+    },
+    {
+      "source": "library/投资最重要的事.md",
+      "book_hash": "fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed",
+      "index_revision": "44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378",
+      "chunks_verified": 325,
+      "reading_sections": 29,
+      "excluded_readable_sections": 2
+    },
+    {
+      "source": "library/诺贝尔经济学奖经典收藏版.md",
+      "book_hash": "a515cea328e99808443c5a82d5f5abc7a747d275ef9ae5f7a491852a599bd6ec",
+      "index_revision": "00023324033fe0aa1748ef70f6d6ad403c14c6aa7a6a4bba95e3a021cd055bee",
+      "chunks_verified": 1874,
+      "reading_sections": 377,
+      "excluded_readable_sections": 1
+    },
+    {
+      "source": "library/斯坦福大学人生设计课.md",
+      "book_hash": "21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac",
+      "index_revision": "537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea",
+      "chunks_verified": 298,
+      "reading_sections": 62,
+      "excluded_readable_sections": 3
+    },
+    {
+      "source": "library/杀死一只知更鸟.md",
+      "book_hash": "30f634aa4e45bf874232faed1f50e80f20bbea4ee75271e87480f2763d577530",
+      "index_revision": "a00571a2df36fac4641c52dc502ffc6ec69f2ee4505eddb4155d190349121d39",
+      "chunks_verified": 522,
+      "reading_sections": 33,
+      "excluded_readable_sections": 1
+    }
+  ],
+  "queries": [
+    {
+      "query": "对现在的工作没有兴趣，如何探索职业方向和进行原型尝试",
+      "hits": [
+        {
+          "source": "library/斯坦福大学人生设计课.md",
+          "section": "斯坦福大学人生设计课 > 学会提问",
+          "position": 159,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s33&start_char=582&end_char=940&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "source": "library/斯坦福大学人生设计课.md",
+          "section": "斯坦福大学人生设计课 > 学会提问",
+          "position": 163,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s33&start_char=1997&end_char=2349&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "source": "library/斯坦福大学人生设计课.md",
+          "section": "斯坦福大学人生设计课 > 原型体验",
+          "position": 168,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s35&start_char=0&end_char=489&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "source": "library/斯坦福大学人生设计课.md",
+          "section": "斯坦福大学人生设计课 > 进行原型对话——人生设计采访",
+          "position": 164,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s34&start_char=0&end_char=481&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "source": "library/斯坦福大学人生设计课.md",
+          "section": "斯坦福大学人生设计课 > 第8章 好工作是设计出来的",
+          "position": 201,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s44&start_char=920&end_char=1355&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        }
+      ]
+    },
+    {
+      "query": "研究公司估值时如何看待价格价值风险和不确定性",
+      "hits": [
+        {
+          "source": "library/投资最重要的事.md",
+          "section": "投资最重要的事 > 21 最重要的事",
+          "position": 321,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s27&start_char=3361&end_char=3820&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "source": "library/投资最重要的事.md",
+          "section": "投资最重要的事 > 04 价格与价值的关系",
+          "position": 71,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s10&start_char=2207&end_char=2525&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "source": "library/投资最重要的事.md",
+          "section": "投资最重要的事 > 05 理解风险",
+          "position": 93,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s11&start_char=5527&end_char=5992&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "source": "library/投资最重要的事.md",
+          "section": "投资最重要的事 > 03 准确估计价值",
+          "position": 52,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s9&start_char=455&end_char=965&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "source": "library/投资最重要的事.md",
+          "section": "投资最重要的事 > 16 重视运气",
+          "position": 255,
+          "score_kind": "rerank",
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s22&start_char=4847&end_char=5340&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        }
+      ]
+    }
+  ],
+  "all_anchors_verified": true
+}

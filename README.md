@@ -2,7 +2,17 @@
 
 接入各种 AI Agent 的**书籍 RAG** MCP 服务。基于 **FastMCP + LangChain**，把本地书籍库（EPUB / TXT / Markdown）变成可检索的知识源，通过标准 MCP 协议暴露给任何支持 MCP 的 Agent（Claude Code / Codex / Cursor / Hermes / 自研 Agent 等）。
 
-> **当前阶段：S1–S6 已实现并完成阶段验证。** 五本 Markdown 共 3,257 个 chunk、469 条章节摘要、2,908 条知识概念、8 个主题均已生成。服务端不生成回答；单层主题聚类保留混合/边缘成员，未实现跨书主题对齐。实测与局限见 [S4–S6 验证报告](docs/reports/s4-s6-acceptance.md)。
+> **当前阶段：原文研究链路与本地阅读已实现。** 真实书库五本 Markdown、3,290 个 chunk 已完成全文迁移与逐片段定位核对；新增 `get_passage`、版本化引用及阅读页。原有 S1–S6 摘要/概念/主题验证属于迁移前记录，当前派生索引需显式补建。真实 Hermes 研究会话的验收状态见 [研究与阅读验收报告](docs/reports/book-grounded-research-acceptance.md)。
+
+## 基于书籍研究现实问题
+
+Agent 可以从现实任务发现书中的方法，核对原文后结合个人情况或联网事实分析；
+关键分析旁保留真实原文，引用链接打开本地章节阅读页，支持高亮、续读与复制出处。
+以本机 Hermes 为首个验收对象。接入、全文迁移、版本化引用和验证方法见
+[研究与原文阅读指南](docs/book-grounded-research.md)。
+
+检索清理仅影响索引，阅读保留归一后的全文；摘要与概念只帮助发现，不能替代原文。
+服务端继续只提供原子工具，联网与综合由外层 Agent 执行。
 
 ## 特性
 
@@ -119,7 +129,7 @@ mcp_servers:
 }
 ```
 
-编排纪律详见 `AGENTS.md`（接入 Agent 会自动注入 instructions）。
+研究协议以 `src/book_rag/instructions.py` 为唯一真源，通过 MCP instructions 暴露；Hermes 还需按上述指南安装常驻指令并通过真实会话验证。
 
 ## 暴露的 MCP 工具
 
@@ -128,6 +138,7 @@ mcp_servers:
 | `list_indexed_books` | 列出已索引书籍及语言、块数 |
 | `get_book_structure` | 返回书籍目录树（Markdown 缩进列表），先定位章节 |
 | `search_within_section` | 在指定章节内精检索原文片段 |
+| `get_passage` | 按 source、position、book_hash 读取原文完整段落及相邻上下文 |
 | `get_section_content` | 读取章节原文快照，每次最多 15,000 字，按 offset 续取 |
 | `search_book_knowledge` | 全局按内容检索，返回原文片段 + 相关度 + 来源 |
 | `retrieve_concepts` | 仅知识类：检索框架/术语/心智模型条目（需离线概念索引，未建时返回提示） |
@@ -139,7 +150,7 @@ mcp_servers:
 
 - **不支持 PDF**：只收能直接读取文字的格式（EPUB / TXT / Markdown）。PDF 尤其扫描版需要 OCR 与版面还原，属于独立问题域，见 `docs/ROADMAP.md`。
 - **不生成回答**：Book-RAG 是无状态检索服务，循环思考与答案生成由接入 Agent 负责；可选离线摘要用于定位章节，引用前须核对原文。
-- **引用粒度是章节 + position，没有页码**：EPUB / TXT / MD 本身无稳定页码，能定位到章节与段落即可满足需求。
+- **引用定位包含章节 + position + 版本与字符区间，没有页码**：EPUB / TXT / MD 本身无稳定页码，能定位到章节与段落即可满足需求。
 - **概念 / 摘要层需要 LLM**：未配置 `BOOK_RAG_LLM_API_KEY` 时索引照常构建，`retrieve_concepts` 返回「概念索引未构建」提示（不报错、不编造）。
 - **单一书籍库**：一个 `BOOK_RAG_LIBRARY` 对应一个库，库内可配置多个 workspace；未声明的书显式归入 `_unclassified`。
 - **分数语义**：检索结果含 `score_kind=rrf/rerank`；分数只用于排序，不是概率，不使用统一 0.5 阈值。

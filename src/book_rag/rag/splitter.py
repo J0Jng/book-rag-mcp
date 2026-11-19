@@ -42,13 +42,18 @@ def split_book(
         chunk_overlap=chunk_overlap,
         separators=_SEPARATORS,
         keep_separator=True,
+        add_start_index=True,
     )
 
     documents: list[Document] = []
     for section in sections:
-        for chunk_text in splitter.split_text(section.text):
+        for chunk in splitter.create_documents([section.text]):
+            chunk_text = chunk.page_content
             if not chunk_text.strip():
                 continue
+            start = chunk.metadata["start_index"]
+            if start < 0 or section.text[start:start + len(chunk_text)] != chunk_text:
+                raise ValueError(f"片段无法精确定位原文：{section.path}")
             documents.append(
                 Document(
                     page_content=chunk_text,
@@ -57,6 +62,9 @@ def split_book(
                         "title": title,
                         "section": section.path,
                         "position": len(documents),
+                        "section_id": section.section_id,
+                        "start_char": start,
+                        "end_char": start + len(chunk_text),
                     },
                 )
             )

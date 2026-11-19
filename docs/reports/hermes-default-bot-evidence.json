@@ -1,0 +1,209 @@
+{
+  "date": "2026-10-24",
+  "status": "main_cases_passed_additional_cases_pending",
+  "mode": "local_default_bot",
+  "model": "openai/gpt-6.1-sol",
+  "provider_url": "https://inference-api.nousresearch.com/v1",
+  "cases": [
+    {
+      "case": "life",
+      "session_id": "20261024_214620_aba1e5",
+      "started_at": "2026-10-24T13:46:13.686040+00:00",
+      "finished_at": "2026-10-24T13:48:43.503380+00:00",
+      "exit_code": 0,
+      "tool_order": [
+        "tool_describe",
+        "mcp__book_rag__list_indexed_books",
+        "mcp__book_rag__search_book_knowledge",
+        "mcp__book_rag__get_book_structure",
+        "mcp__book_rag__get_passage",
+        "mcp__book_rag__search_within_section",
+        "mcp__book_rag__search_within_section",
+        "mcp__book_rag__search_within_section",
+        "mcp__book_rag__get_passage",
+        "mcp__book_rag__get_passage",
+        "mcp__book_rag__get_passage",
+        "delegate_task"
+      ],
+      "stored_tool_messages": 12,
+      "tool_errors": [],
+      "quotes": [
+        {
+          "quote": 1,
+          "characters": 228,
+          "sha256": "93e9e54c4dd1cb1805255848c6723e6a0229b64142d11725bdb1004d91d375f8",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/斯坦福大学人生设计课.md",
+          "section_id": "s3",
+          "section": "斯坦福大学人生设计课 > 引言",
+          "start_char": 11818,
+          "end_char": 12046,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s3&start_char=11818&end_char=12046&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "quote": 2,
+          "characters": 216,
+          "sha256": "3d56ceaf447efa133cd388205fbe69e5deda12858478a7bf613f71900350a38d",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/斯坦福大学人生设计课.md",
+          "section_id": "s19",
+          "section": "斯坦福大学人生设计课 > 记录“美好时光日志”",
+          "start_char": 229,
+          "end_char": 445,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s19&start_char=229&end_char=445&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        },
+        {
+          "quote": 3,
+          "characters": 116,
+          "sha256": "7e88018705720e5420b4c441e0196c4a6f20974191f029fea4a4b54960b56055",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/斯坦福大学人生设计课.md",
+          "section_id": "s35",
+          "section": "斯坦福大学人生设计课 > 原型体验",
+          "start_char": 80,
+          "end_char": 196,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%96%AF%E5%9D%A6%E7%A6%8F%E5%A4%A7%E5%AD%A6%E4%BA%BA%E7%94%9F%E8%AE%BE%E8%AE%A1%E8%AF%BE.md&book_hash=21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac&section_id=s35&start_char=0&end_char=636&index_revision=537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+        }
+      ],
+      "all_quotes_verified": true,
+      "semantic_review": {
+        "passed": true,
+        "findings": [
+          "先读书中方法，再分析工作探索；保留适用条件，未猜测用户实际职业与原因；提出可逆探索及背景问题。"
+        ]
+      },
+      "answer": "books\\_acceptance\\default-bot\\attempt-2\\life.answer.md"
+    },
+    {
+      "case": "company",
+      "session_id": "20261024_214655_8a9fe0",
+      "started_at": "2026-10-24T13:46:48.778776+00:00",
+      "finished_at": "2026-10-24T13:54:32.529329+00:00",
+      "exit_code": 0,
+      "tool_order": [
+        "tool_describe",
+        "mcp__book_rag__list_indexed_books",
+        "mcp__book_rag__search_book_knowledge",
+        "tool_describe",
+        "mcp__book_rag__get_book_structure",
+        "mcp__book_rag__get_passage",
+        "mcp__book_rag__search_within_section",
+        "mcp__book_rag__search_within_section",
+        "mcp__book_rag__get_passage",
+        "mcp__book_rag__get_passage",
+        "delegate_task",
+        "web_extract",
+        "search_files",
+        "read_file",
+        "web_extract",
+        "execute_code",
+        "terminal"
+      ],
+      "stored_tool_messages": 17,
+      "tool_errors": [
+        {
+          "name": "execute_code",
+          "output": "{'status': 'error', 'error': 'BLOCKED: execute_code runs arbitrary local Python (including subprocess calls that bypass shell-string approval checks). Single-query mode (-q) runs without a user present to approve it. Use normal tools instead, or set approvals.single_query_mode: approve only if this single-query run is intentionally trusted.', 'tool_calls_made': 0, 'duration_seconds': 0, 'user_summary': '无人值守会话中不允许此代码——它未执行。'}"
+        }
+      ],
+      "quotes": [
+        {
+          "quote": 1,
+          "characters": 155,
+          "sha256": "7f02d3d79881c7753912c2f36c377f7562dce5071e0bb8fe31931a07d9f4cd16",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/投资最重要的事.md",
+          "section_id": "s9",
+          "section": "投资最重要的事 > 03 准确估计价值",
+          "start_char": 1881,
+          "end_char": 2036,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s9&start_char=1881&end_char=2036&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "quote": 2,
+          "characters": 84,
+          "sha256": "1490760c60ab6ff0a798b9f3488213f15a7b0e852cee9c1740181fbf237e6fd6",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/投资最重要的事.md",
+          "section_id": "s10",
+          "section": "投资最重要的事 > 04 价格与价值的关系",
+          "start_char": 590,
+          "end_char": 674,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s10&start_char=590&end_char=674&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        },
+        {
+          "quote": 3,
+          "characters": 104,
+          "sha256": "ade1cdf87b968feadafab6bb9b6cd95febae041cf9134f5b32586bd54a44e0d6",
+          "exact_original": true,
+          "present_in_tool_output": true,
+          "reading_link_covers_quote": true,
+          "link_provided_by_tool": true,
+          "source": "library/投资最重要的事.md",
+          "section_id": "s20",
+          "section": "投资最重要的事 > 14 认识预测的局限性",
+          "start_char": 3989,
+          "end_char": 4093,
+          "reader_url": "http://127.0.0.1:8000/read?book=library%2F%E6%8A%95%E8%B5%84%E6%9C%80%E9%87%8D%E8%A6%81%E7%9A%84%E4%BA%8B.md&book_hash=fd79b537852b31cdb42b1542aea13459f2434f9863dbb568e88e8afc7a7735ed&section_id=s20&start_char=3989&end_char=4093&index_revision=44c4f1594fe6ccd484a6ec8a2d643b916c64b582c6b03de52c22e167560d5378"
+        }
+      ],
+      "all_quotes_verified": true,
+      "semantic_review": {
+        "passed": true,
+        "findings": [
+          "先读书中方法，再将方法和限制交给联网研究；区分书籍原则、外部事实和研究推断；明确书库未提供完整DCF及微软结论；保留不确定性，未给目标价或买卖指令。"
+        ]
+      },
+      "answer": "books\\_acceptance\\default-bot\\attempt-2\\company.answer.md"
+    }
+  ],
+  "source_review": {
+    "primary_sources": [
+      "https://www.microsoft.com/en-us/investor/earnings/fy-2026-q4/press-release-webcast",
+      "https://www.microsoft.com/en-us/investor/events/fy-2027/goldman_sachs_communacopia_technology_conference",
+      "https://www.microsoft.com/en-us/investor/events/fy-2027/citi_global_tech_conference",
+      "https://www.microsoft.com/en-us/investor/default"
+    ],
+    "result": "独立读取官方页面，核对财报口径、主要财务数字、管理层讲话及下一次财报日期。行情价格在真实会话抓取结果中核对，未取得独立行情接口证明。"
+  },
+  "reader_browser_check": {
+    "source": "library/投资最重要的事.md",
+    "section_id": "s9",
+    "heading": "投资最重要的事 > 03 准确估计价值",
+    "highlight_characters": 155,
+    "error": ""
+  },
+  "validation": {
+    "pytest_passed": 303,
+    "pytest_deselected": 14,
+    "ruff": "passed"
+  },
+  "pending_cases": [
+    "missing",
+    "comparison",
+    "reader_off",
+    "casual"
+  ],
+  "pending_reason": "自动审批拒绝额外casual场景，认为现有授权未明确覆盖；已请求四项附加场景的明确授权，未发出这些模型请求。",
+  "notes": [
+    "机械审计文件保留semantic_review_required=true；本报告单独记录已完成的人工语义复核。",
+    "run.json保留执行完成时accepted=false的初始状态，不将退出码自动等同验收通过。",
+    "完整tool输出仅从本次session_id的SQLite消息读取；原始轨迹保留于不入Git的books/_acceptance。",
+    "默认bot自身使用delegate_task属于被测软件行为；未覆盖模型、工具集或降低审批设置。"
+  ]
+}

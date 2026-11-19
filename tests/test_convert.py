@@ -167,7 +167,7 @@ def test_epub_body_text_preserved(part_chapter_epub):
     assert "站台上有人等候。" in markdown
 
 
-def test_epub_skips_front_matter_documents(tmp_path):
+def test_epub_preserves_front_matter_documents(tmp_path):
     from ebooklib import epub
 
     from book_rag.convert.markdown import epub_to_markdown
@@ -187,8 +187,8 @@ def test_epub_skips_front_matter_documents(tmp_path):
     _make_epub(out, "版权页测试", docs, toc)
 
     markdown, result = epub_to_markdown(out)
-    assert "禁止翻印" not in markdown
-    assert any("版权" in item for item in result.dropped_docs)
+    assert "禁止翻印" in markdown
+    assert not any("版权" in item for item in result.dropped_docs)
 
 
 def test_epub_omnibus_keeps_book_scope(tmp_path):
@@ -226,7 +226,7 @@ def test_epub_omnibus_keeps_book_scope(tmp_path):
     assert any(p.startswith("乙书（新版） > 第1章") for p in paths)
 
 
-def test_epub_drops_untitled_toc_and_copyright_docs(tmp_path):
+def test_epub_preserves_untitled_readable_docs(tmp_path):
     """无 heading 的目录页 / 版权页不应被并进正文（会污染检索）。"""
     from ebooklib import epub
 
@@ -258,14 +258,14 @@ def test_epub_drops_untitled_toc_and_copyright_docs(tmp_path):
 
     markdown, result = epub_to_markdown(out)
     assert "第一章 启程" in markdown
-    assert "侵权必究" not in markdown
-    assert "第三章 重逢" not in markdown  # 目录正文不应混入
+    assert "侵权必究" in markdown
+    assert "第三章 重逢" in markdown  # 非纯导航的可读文本保留
     dropped = " ".join(result.dropped_docs)
-    assert "toc_text.xhtml" in dropped
-    assert "pub_info.xhtml" in dropped
+    assert "toc_text.xhtml" not in dropped
+    assert "pub_info.xhtml" not in dropped
 
 
-def test_epub_without_any_chapter_raises(tmp_path):
+def test_epub_without_headings_preserves_text(tmp_path):
     """完全推不出章级结构时应当显式失败，而不是产出一份空书。"""
 
     from book_rag.convert.markdown import epub_to_markdown
@@ -276,8 +276,9 @@ def test_epub_without_any_chapter_raises(tmp_path):
         for i in range(3)
     ]
     _make_epub(out, "无章节测试", docs, [])
-    with pytest.raises(ValueError):
-        epub_to_markdown(out)
+    markdown, result = epub_to_markdown(out)
+    assert "无标题段落0" in markdown and "无标题段落2" in markdown
+    assert result.chapters > 0
 
 
 def _write_tmp(markdown: str, path: Path) -> Path:

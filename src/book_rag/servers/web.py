@@ -26,6 +26,7 @@ from starlette.routing import Route
 
 from book_rag.config import BookRagConfig
 from book_rag.io.loader import discover_books
+from book_rag.rag import reading
 from book_rag.rag.index import _book_key, refresh_all_indexes
 from book_rag.rag.metadata import UNCLASSIFIED_WORKSPACE, load_catalog
 from book_rag.rag.retriever import (
@@ -218,6 +219,12 @@ async def api_search(request: Request) -> JSONResponse:
     for item in items:
         item["score"] = float(item["score"])
         item["position"] = int(item["position"])
+        if item["book_hash"] and item["section_id"]:
+            item["reader_url"] = reading.reading_link(
+                get_config(), item["source"], item["book_hash"], item["section_id"],
+                item["start_char"], item["end_char"],
+                item["index_revision"],
+            )
     response = {"results": items}
     if group_by_book:
         groups = {}
@@ -260,6 +267,34 @@ async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResp
     return JSONResponse({"detail": f"服务器内部错误：{exc}"}, status_code=500)
 
 
+async def reader_page(request: Request) -> HTMLResponse:
+    return HTMLResponse((_INDEX_HTML_PATH.parent / "reader.html").read_text(encoding="utf-8"))
+
+
+async def api_reading(request: Request) -> JSONResponse:
+    params = request.query_params
+    book = params.get("book", "")
+    if not book:
+        return JSONResponse({"detail": "book 不能为空"}, status_code=400)
+    try:
+        if request.url.path.endswith("structure"):
+            result = await run_in_threadpool(reading.structure, get_config(), book,
+                                             params.get("book_hash"), params.get("index_revision"))
+        else:
+            result = await run_in_threadpool(
+                reading.section_content, get_config(), book,
+                section_id=params.get("section_id"), section=params.get("section"),
+                book_hash=params.get("book_hash"), offset=int(params.get("offset", "0")),
+                limit=int(params.get("limit", "15000")),
+                index_revision=params.get("index_revision"),
+            )
+        return JSONResponse(result)
+    except reading.ReadingError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+    except (ValueError, TypeError):
+        return JSONResponse({"detail": "offset 和 limit 必须为整数"}, status_code=400)
+
+
 def create_web_app(config: BookRagConfig | None = None) -> Starlette:
     """创建 Web 应用实例；传入 config 时同时更新模块级全局配置。"""
     global _CONFIG
@@ -269,6 +304,9 @@ def create_web_app(config: BookRagConfig | None = None) -> Starlette:
     return Starlette(
         routes=[
             Route("/", homepage, methods=["GET"]),
+            Route("/read", reader_page, methods=["GET"]),
+            Route("/api/books/structure", api_reading, methods=["GET"]),
+            Route("/api/books/content", api_reading, methods=["GET"]),
             Route("/api/books", api_books, methods=["GET"]),
             Route("/api/books/available", api_books_available, methods=["GET"]),
             Route("/api/workspaces", api_workspaces, methods=["GET"]),

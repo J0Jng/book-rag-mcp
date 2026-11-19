@@ -28,6 +28,7 @@ from book_rag.rag.bm25 import USER_DICT_FILENAME, ensure_user_dict
 from book_rag.rag.index import (
     BookIndexMeta,
     _documents_by_position,
+    citation_revision,
     load_book_index_cached,
 )
 from book_rag.rag.language import detect_language, normalize_language
@@ -67,6 +68,11 @@ class SearchResult:
     genre: str = "unknown"
     tags: list[str] = field(default_factory=list)
     score_kind: str = "rrf"
+    book_hash: str = ""
+    section_id: str = ""
+    start_char: int = 0
+    end_char: int = 0
+    index_revision: str = ""
 
 
 def _list_indexed_metas(
@@ -265,6 +271,11 @@ def _to_search_result(
         genre=meta.genre,
         tags=list(meta.tags),
         score_kind=score_kind,
+        book_hash=md.get("book_hash", ""),
+        section_id=md.get("section_id", ""),
+        start_char=md.get("start_char", 0),
+        end_char=md.get("end_char", 0),
+        index_revision=citation_revision(meta.book_hash, meta.build_fingerprint),
     )
 
 

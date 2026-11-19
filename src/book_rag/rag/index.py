@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 import tempfile
 import threading
@@ -58,8 +59,24 @@ from book_rag.rag.summary_layer import write_summary_layer
 # 采样检测语言时累计的正文字符数上限
 _LANGUAGE_SAMPLE_CHARS = 1000
 SECTIONS_FILENAME = "sections.json"
+READING_FILENAME = "reading.json"
+INDEX_VERSION = 2
+
+
+def build_fingerprint(config) -> str:
+    """文本定位与切分策略变化必须使旧索引失效。"""
+    return hashlib.sha256(json.dumps({
+        "version": INDEX_VERSION, "chunk_size": config.chunk_size,
+        "chunk_overlap": config.chunk_overlap, "clean_matter": config.clean_matter,
+    }, sort_keys=True).encode()).hexdigest()
+
+
+def citation_revision(book_hash: str, fingerprint: str) -> str:
+    """Chunk positions depend on both the source bytes and the indexing policy."""
+    return hashlib.sha256(f"{book_hash}:{fingerprint}".encode()).hexdigest()
 _INDEX_IO_LOCK = threading.RLock()
 _REFRESH_LOCK = threading.RLock()
+logger = logging.getLogger(__name__)
 
 
 def _remove_index_directory(path: Path, root: Path) -> None:
@@ -67,6 +84,61 @@ def _remove_index_directory(path: Path, root: Path) -> None:
     if path.resolve().parent != root.resolve():
         raise ValueError(f"拒绝删除索引根目录之外的路径：{path}")
     shutil.rmtree(path)
+
+
+def load_reading_snapshot(idx_dir: Path, meta: BookIndexMeta | None = None) -> dict:
+    """轻量校验读取契约与章节内定位，不比对原文内容。"""
+    path = idx_dir / READING_FILENAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise TypeError("reading snapshot must be an object")
+        for key in ("source", "book_hash"):
+            if not isinstance(payload.get(key), str):
+                raise TypeError(f"reading snapshot {key} must be a string")
+        for key in ("sections", "passages"):
+            if not isinstance(payload.get(key), list):
+                raise TypeError(f"reading snapshot {key} must be a list")
+        if meta is not None and (payload.get("version") != 1
+                                 or payload["source"] != meta.book_path
+                                 or payload["book_hash"] != meta.book_hash):
+            raise ValueError("reading snapshot does not match index metadata")
+
+        def integer(item: dict, key: str) -> int:
+            value = item.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise TypeError(f"reading snapshot {key} must be an integer")
+            return value
+
+        sections = {}
+        for section in payload["sections"]:
+            if not isinstance(section, dict):
+                raise TypeError("reading snapshot section must be an object")
+            for key in ("section_id", "path", "text"):
+                if not isinstance(section.get(key), str):
+                    raise TypeError(f"reading snapshot section {key} must be a string")
+            if not isinstance(section.get("indexed"), bool):
+                raise TypeError("reading snapshot section indexed must be a boolean")
+            if integer(section, "level") < 0 or section["section_id"] in sections:
+                raise ValueError("reading snapshot has an invalid or duplicate section")
+            sections[section["section_id"]] = section
+        positions = set()
+        for passage in payload["passages"]:
+            if not isinstance(passage, dict):
+                raise TypeError("reading snapshot passage must be an object")
+            if not isinstance(passage.get("section_id"), str):
+                raise TypeError("reading snapshot passage section_id must be a string")
+            position = integer(passage, "position")
+            start = integer(passage, "start_char")
+            end = integer(passage, "end_char")
+            section = sections.get(passage["section_id"])
+            if (position < 0 or position in positions or section is None
+                    or start < 0 or end <= start or end > len(section["text"])):
+                raise ValueError("reading snapshot has an invalid or duplicate passage")
+            positions.add(position)
+    except (OSError, ValueError, TypeError) as exc:
+        raise ValueError("完整原文快照缺失或损坏，请刷新索引") from exc
+    return payload
 
 
 def load_section_snapshot(idx_dir: Path) -> list[dict] | None:
@@ -108,6 +180,8 @@ class BookIndexMeta:
     )
     genre: str = UNKNOWN_GENRE
     tags: list[str] = field(default_factory=list)
+    index_version: int = 1
+    build_fingerprint: str = ""
 
     def to_dict(self) -> dict:
         """序列化为可写入 JSON 的字典。"""
@@ -198,6 +272,10 @@ def _build_book_index_at(book_path: Path, config, idx_dir: Path) -> BookIndexMet
         ValueError: 书籍解析后没有可索引的文本块。
     """
     parsed = load_book(book_path)
+    for i, section in enumerate(parsed.sections):
+        section.section_id = f"s{i}"
+    full_sections = list(parsed.sections)
+    book_hash = compute_file_hash(book_path)
     # 用户词典影响 BM25 分词，必须在构建 / 检索前加载（两份代码共用同一词表）
     ensure_user_dict(config.library_path / USER_DICT_FILENAME)
     # 向量化前清洗 front/back matter；必须放在语言采样之前，
@@ -219,18 +297,58 @@ def _build_book_index_at(book_path: Path, config, idx_dir: Path) -> BookIndexMet
         title=parsed.title,
         source=key.as_posix(),
     )
+    for doc in docs:
+        doc.metadata["book_hash"] = book_hash
+        section = next(s for s in full_sections
+                       if s.section_id == doc.metadata["section_id"])
+        if section.text[doc.metadata["start_char"]:doc.metadata["end_char"]] != doc.page_content:
+            raise ValueError(f"片段原文定位校验失败：{key}")
     if not docs:
         raise ValueError(f"书籍没有可索引的文本块：{book_path}")
 
     embeddings = get_embeddings_for_language(language)
     idx_dir.mkdir(parents=True, exist_ok=True)
-    FAISS.from_documents(docs, embeddings).save_local(str(idx_dir))
+    # A source revision often only restores front matter or changes citation metadata.
+    # Reuse vectors only for byte-identical text encoded by the same named model;
+    # all documents, positions and indexes are still rebuilt and validated together.
+    old = None
+    previous_meta = get_book_index_dir(config.index_dir, key) / "meta.json"
+    try:
+        if (previous_meta.is_file() and json.loads(previous_meta.read_text(
+                encoding="utf-8")).get("model_name") == choose_embedding_model(language)):
+            old = load_book_index(config.index_dir, key)
+    except (OSError, ValueError, RuntimeError, EOFError):
+        logger.warning("旧向量不可复用，将重新编码：%s", key)
+    reusable = {}
+    if old is not None and old[1].model_name == choose_embedding_model(language):
+        store, _ = old
+        for vector_id, doc_id in store.index_to_docstore_id.items():
+            document = store.docstore.search(doc_id)
+            reusable[document.page_content] = store.index.reconstruct(vector_id).tolist()
+    missing = list(dict.fromkeys(doc.page_content for doc in docs
+                                 if doc.page_content not in reusable))
+    if missing:
+        reusable.update(zip(missing, embeddings.embed_documents(missing), strict=True))
+    pairs = [(doc.page_content, reusable[doc.page_content]) for doc in docs]
+    FAISS.from_embeddings(pairs, embeddings, metadatas=[doc.metadata for doc in docs]).save_local(
+        str(idx_dir)
+    )
 
     # 关键词索引随书落盘：分词结果与 chunk position 一一对应，增量重建时一并覆盖
     save_bm25_index(idx_dir, docs)
 
     # 结构层：目录树由解析结果聚合而成，随索引落盘（纯结构化，无 LLM）
-    save_structure(idx_dir, build_toc(parsed.sections))
+    save_structure(idx_dir, build_toc(full_sections))
+    indexed_ids = {section.section_id for section in parsed.sections}
+    _write_json_atomic(idx_dir / READING_FILENAME, {
+        "version": 1, "source": key.as_posix(), "book_hash": book_hash,
+        "sections": [dict(asdict(section), indexed=section.section_id in indexed_ids)
+                     for section in full_sections],
+        "passages": [{"position": doc.metadata["position"],
+                      "section_id": doc.metadata["section_id"],
+                      "start_char": doc.metadata["start_char"],
+                      "end_char": doc.metadata["end_char"]} for doc in docs],
+    })
     _write_json_atomic(idx_dir / SECTIONS_FILENAME, {
         "version": 1,
         "source": key.as_posix(),
@@ -246,8 +364,17 @@ def _build_book_index_at(book_path: Path, config, idx_dir: Path) -> BookIndexMet
 
     # 摘要层：LLM 可用时离线抽取章节摘要与概念索引；任何失败只降级跳过，
     # 绝不阻塞索引构建（无 LLM / 抽取失败时 TOC 层仍完整可用）
+    previous = get_book_index_dir(config.index_dir, key)
+    structural_migration = False
+    if previous.exists():
+        try:
+            load_reading_snapshot(previous)
+        except ValueError:
+            # 缺失与损坏快照都只修复结构层，不触发摘要 LLM。
+            structural_migration = True
     write_summary_layer(
-        parsed.sections, docs, load_llm(), idx_dir=idx_dir, source=key.as_posix(),
+        parsed.sections, docs, None if structural_migration else load_llm(),
+        idx_dir=idx_dir, source=key.as_posix(),
         title=parsed.title, genre=book_metadata.genre, book_hash=compute_file_hash(book_path),
         embeddings_factory=lambda: embeddings,
     )
@@ -262,6 +389,8 @@ def _build_book_index_at(book_path: Path, config, idx_dir: Path) -> BookIndexMet
         workspaces=book_metadata.workspaces,
         genre=book_metadata.genre,
         tags=book_metadata.tags,
+        index_version=INDEX_VERSION,
+        build_fingerprint=build_fingerprint(config),
     )
     _write_json_atomic(idx_dir / "meta.json", meta.to_dict())
     return meta
@@ -290,6 +419,7 @@ def build_book_index(book_path: Path, config) -> BookIndexMeta:
                 or set(bm25.positions) != positions
                 or load_section_snapshot(staged) is None):
             raise ValueError(f"索引 position / 数量不一致：{key}")
+        load_reading_snapshot(staged, meta)
         backup = config.index_dir / f".previous-{target.name}"
         with _INDEX_IO_LOCK:
             if backup.exists():
@@ -508,7 +638,13 @@ def _refresh_all_indexes(config) -> RefreshResult:
                         existing.model_name != DEFAULT_EMBEDDING_MODEL
                         or existing.book_hash != book_hash
                         or existing.book_path != key
+                        or existing.index_version != INDEX_VERSION
+                        or existing.build_fingerprint != build_fingerprint(config)
+                        or not (idx_dir / READING_FILENAME).is_file()
                     )
+                    if not needs_build:
+                        snapshot = load_reading_snapshot(idx_dir, existing)
+                        needs_build = snapshot.get("version") != 1
                 except (OSError, ValueError, TypeError):
                     needs_build = True
         if needs_build:

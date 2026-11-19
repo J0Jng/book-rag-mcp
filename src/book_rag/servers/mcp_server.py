@@ -4,11 +4,11 @@
 - 全局配置由 ``get_config()`` 从环境变量惰性初始化，便于测试替换；
 - ``create_mcp`` 在创建服务时调用一次 ``refresh_all_indexes`` 做增量同步，
   保证服务启动后索引与书籍库一致；
-- 对外暴露九个工具：search_book_knowledge / list_indexed_books / refresh_book_index，
+- 对外暴露十个工具：search_book_knowledge / list_indexed_books / refresh_book_index，
   结构层的 get_book_structure / search_within_section / get_section_content，
-  以及 retrieve_concepts / get_book_summaries / search_by_topic；
+  以及 get_passage / retrieve_concepts / get_book_summaries / search_by_topic；
 - ``create_mcp`` 通过 ``instructions=PLAYBOOK`` 向接入 Agent 注入编排纪律
-  （playbook，与 AGENTS.md 正文一致），指导 Agent 按「先定位章节再精检索」
+  （playbook，真源为 instructions.py），指导 Agent 按「发现方法、核对原文、结合事实」
   的顺序使用工具。
 
 工具的检索 / 列举 / 刷新逻辑以模块级函数实现并显式接受 ``config``，
@@ -23,6 +23,8 @@ from pathlib import Path
 from fastmcp import FastMCP
 
 from book_rag.config import BookRagConfig
+from book_rag.instructions import PLAYBOOK
+from book_rag.rag import reading
 from book_rag.rag.concepts import Concept, load_concept_index
 from book_rag.rag.embeddings import get_embeddings
 from book_rag.rag.index import (
@@ -43,19 +45,6 @@ from book_rag.rag.retriever import (
 from book_rag.rag.structure import load_structure, matches_section
 from book_rag.rag.summarizer import SUMMARY_VERSION
 
-# 编排纪律（playbook）：通过 FastMCP instructions 注入接入 Agent，
-# 与项目根目录 AGENTS.md 正文逐字一致；内容见 docs/plans/book-rag-playbook-agents-brief.md
-PLAYBOOK = """\
-你接入了一个「书籍知识检索」服务（Book-RAG），回答关于某本书的问题时遵循以下纪律：
-
-1. 先 list_indexed_books 确认书已索引，再 get_book_structure 拿目录树，判断问题落在哪个章节。
-2. 定位到章节后，优先 search_within_section 在该章节内精检索；只有范围不明时才用全局的 search_book_knowledge。
-3. 需要完整上下文时，用 get_section_content 拉取章节原文；超长章按返回的 offset 续取直到章末（内容全部来自书籍本身）。
-4. 「核心框架 / 方法论 / 心智模型 / 术语定义」类问题优先 retrieve_concepts；小说剧情可用 get_book_summaries 定位，摘要必须回到原文核对后引用。
-5. 根据原文是否切题判断检索质量；RRF 融合分与 rerank 分不可比较，也不是相关概率，不套用统一数值阈值。结果明显不相关时，改写查询词或换检索范围再试，最多 2 次——这是纠正式检索，不是放弃。
-6. 跨章节的「概念关系 / 推导 / 对比」题，拆成多个子查询分别检索后再综合。跨书题先用 books 列表与 group_by_book 分书取材，再各自 get_book_structure 定位和精检索，最后由接入 Agent 自行综合；服务端不合成答案。
-7. 生成答案必须基于检索到的原文，并标注来源（source / section / position）；检索不到就明说「书中未检索到」，绝不编造、绝不用通识补全。"""
-
 #: get_section_content 单次返回的正文上限（字）。章级切分保留超长章，
 #: 工具层按此上限截断并要求用 offset 续取，避免一次吐出整章撑爆上下文。
 SECTION_CONTENT_LIMIT = 15000
@@ -74,16 +63,18 @@ def get_config() -> BookRagConfig:
 
 def format_search_results(
     results: list[SearchResult], query: str = "", *, group_by_book: bool = False,
+    config: BookRagConfig | None = None,
 ) -> str:
     """把检索结果格式化为 Markdown 文本（含书名、章节、相关度、原文片段）。"""
     if not results:
-        return f"未找到与查询「{query}」相关的内容。" if query else "未找到相关内容。"
+        return (f"本次书库检索未找到与查询「{query}」相关的内容；不代表书中不存在。"
+                if query else "本次书库检索未找到相关内容；不代表书中不存在。")
     if group_by_book:
         groups = {}
         for result in results:
             groups.setdefault(result.source, []).append(result)
         return "\n\n".join(
-            f"## {source}\n\n{format_search_results(items, query)}"
+            f"## {source}\n\n{format_search_results(items, query, config=config)}"
             for source, items in groups.items()
         )
 
@@ -96,6 +87,12 @@ def format_search_results(
             meta_bits.append(f"genre: {r.genre}")
         lines.append(f"### {i}. {r.book} · {r.section}（{' · '.join(meta_bits)}）")
         lines.append(f"来源 source: {r.source} · section: {r.section} · position: {r.position}")
+        if r.book_hash and r.section_id:
+            url = reading.reading_link(config or get_config(), r.source, r.book_hash,
+                                       r.section_id, r.start_char, r.end_char, r.index_revision)
+            lines.append(f"book_hash: {r.book_hash} · index_revision: {r.index_revision} · "
+                         f"section_id: {r.section_id} · "
+                         f"字符区间 [{r.start_char}, {r.end_char}) · [阅读原文]({url})")
         lines.append("")
         lines.extend(f"> {line}" for line in r.content.splitlines())
         lines.append("")
@@ -154,7 +151,7 @@ def search_book_knowledge(
         workspace=workspace,
         genre=genre,
     )
-    return format_search_results(results, query=query, group_by_book=group_by_book)
+    return format_search_results(results, query=query, group_by_book=group_by_book, config=config)
 
 
 def _workspace_sort_key(meta) -> tuple:
@@ -234,6 +231,18 @@ def search_by_topic(
             lines.append(f"### {source}")
             for member in members:
                 lines.append(f"source: {source} · section: {member['section']} · position: {member['position']}")
+                try:
+                    payload = reading.read_book(config, source)
+                    anchor = next(p for p in payload["passages"]
+                                  if p["position"] == member["position"])
+                    url = reading.reading_link(config, source, payload["book_hash"],
+                                               anchor["section_id"], anchor["start_char"],
+                                               anchor["end_char"], payload["index_revision"])
+                    lines.append(f"book_hash: {payload['book_hash']} · "
+                                 f"index_revision: {payload['index_revision']} · "
+                                 f"section_id: {anchor['section_id']} · [阅读原文]({url})")
+                except (reading.ReadingError, StopIteration):
+                    lines.append("完整原文定位不可用，请刷新索引后核对章节。")
                 lines.extend("> " + line for line in member["content"].splitlines())
                 if member["truncated"]:
                     lines.append("（该 chunk 仅显示前1200字；请按章节获取更多原文。）")
@@ -263,6 +272,19 @@ def get_book_structure(book: str, *, config: BookRagConfig) -> str:
     parts: list[str] = []
     for meta in metas:
         idx_dir = get_book_index_dir(config.index_dir, Path(meta.book_path))
+        if (idx_dir / "reading.json").exists():
+            try:
+                payload = reading.structure(config, meta.book_path)
+                entries = ["  " * max(0, s["level"] - 1) +
+                           f"- {s['path'].split(' > ')[-1]} [section_id={s['section_id']}]" +
+                           ("（未参与检索，可阅读）" if not s["indexed"] else "")
+                           for s in payload["sections"]]
+                parts.append(f"### {meta.book_path} 的完整目录\n"
+                             f"book_hash: {payload['book_hash']} · "
+                             f"index_revision: {payload['index_revision']}\n\n" + "\n".join(entries))
+            except reading.ReadingError as exc:
+                parts.append(str(exc))
+            continue
         toc = load_structure(idx_dir)
         if toc is None:
             parts.append(
@@ -335,16 +357,19 @@ def search_within_section(
     results = search_books(
         query, config=config, top_k=top_k, book=book, section=section
     )
-    return format_search_results(results, query=query)
+    return format_search_results(results, query=query, config=config)
 
 
 def get_section_content(
     book: str,
-    section: str,
+    section: str = "",
     *,
     config: BookRagConfig,
     offset: int = 0,
     limit: int = SECTION_CONTENT_LIMIT,
+    section_id: str | None = None,
+    book_hash: str | None = None,
+    index_revision: str | None = None,
 ) -> str:
     """按 section 拉取原文：聚合该章节下所有 chunk，超长时截断并支持 offset 续取。
 
@@ -360,9 +385,29 @@ def get_section_content(
         limit: 单次返回的最大正文字数。
     """
     metas = _find_matching_metas(config, book)
+    exact = [m for m in metas if m.book_path == book]
+    metas = exact or metas
     if not metas:
         return f"未找到匹配的书籍：{book}"
+    if len(metas) > 1:
+        return "书籍存在歧义，请使用完整 source：" + "；".join(m.book_path for m in metas)
     meta = metas[0]
+    if section_id or book_hash or index_revision or (
+        get_book_index_dir(config.index_dir, Path(meta.book_path)) / "reading.json"
+    ).exists():
+        try:
+            if not section_id:
+                return reading.legacy_section_content(
+                    config, meta.book_path, section, book_hash=book_hash, offset=offset, limit=limit,
+                    index_revision=index_revision,
+                )
+            return reading.format_content(reading.section_content(
+                config, meta.book_path, section_id=section_id, section=section,
+                book_hash=book_hash, offset=offset, limit=limit,
+                index_revision=index_revision,
+            ))
+        except reading.ReadingError as exc:
+            return str(exc)
 
     sections = load_section_snapshot(
         get_book_index_dir(config.index_dir, Path(meta.book_path))
@@ -415,6 +460,26 @@ def get_section_content(
     return "\n".join(lines)
 
 
+def get_passage(book: str, position: int, book_hash: str, *, config: BookRagConfig,
+                context_paragraphs: int = 1, index_revision: str | None = None) -> str:
+    """按版本化检索指针读取原文及相邻段落，不从 chunk 重建。"""
+    try:
+        item = reading.passage(config, book, position, book_hash, context_paragraphs,
+                               index_revision=index_revision)
+        references = [("\n\n原文段落链接：引用相邻上下文时，请选下面对应段落的链接，"
+                       "不要沿用命中 chunk 的高亮区间；以下预览只用于识别，引用正文请复制上方原文。")]
+        for i, para in enumerate(item["paragraphs"], 1):
+            references.append(
+                f"P{i} [{para['start_char']}, {para['end_char']}) "
+                f"{para['preview']!r} · [定位本段原文]({para['reader_url']})"
+            )
+        return (f"position: {position} · 命中字符区间 "
+                f"[{item['match_start']}, {item['match_end']})\n" + reading.format_content(item)
+                + "\n".join(references))
+    except reading.ReadingError as exc:
+        return str(exc)
+
+
 # 概念类型的中文标签（Markdown 输出用）
 _KIND_LABELS = {"framework": "框架", "term": "术语", "mental_model": "心智模型"}
 
@@ -438,53 +503,83 @@ def _format_concept_hit(index: int, concept, score: float) -> str:
     return "\n".join(lines)
 
 
-def retrieve_concepts(query: str, book: str, *, config: BookRagConfig, top_k: int = 5) -> str:
-    """按概念 / 框架 / 术语 / 心智模型检索书籍，返回 Markdown 格式的概念条目。
+def retrieve_concepts(query: str, book: str | None = None, *, config: BookRagConfig,
+                      top_k: int = 5, books: list[str] | None = None,
+                      workspace: str | None = None, group_by_book: bool = False) -> str:
+    """跨书概念发现；只返回定位线索，须回到原文核对。"""
+    from book_rag.rag.retriever import _limit_with_coverage
 
-    概念索引随索引构建离线生成（``concepts.faiss`` + ``concepts.json``），
-    检索时不调 LLM；条目锚定章节与 position。
-
-    Args:
-        query: 查询文本。
-        book: 书籍过滤参数，支持书名 / 路径的部分匹配。
-        config: 全局配置。
-        top_k: 最多返回的概念条数。
-    """
-    metas = _find_matching_metas(config, book)
+    if book is not None and books is not None:
+        raise ValueError("book 与 books 不可同时指定")
+    if books is not None:
+        if not isinstance(books, list) or any(not isinstance(b, str) or not b.strip() for b in books):
+            raise ValueError("books 必须是非空书名字符串的列表")
+        if not books:
+            return "未指定书籍，不扩大到全库。"
+    if not query.strip() or top_k <= 0:
+        return "本次书库检索未找到适用依据。"
+    metas = (_find_matching_metas(config, book) if book else
+             _list_indexed_metas(config.index_dir, config.library_path))
+    if book:
+        metas = [m for m in metas if _matches_book(m, book)]
+    if books is not None:
+        metas = [m for m in metas if any(_matches_book(m, b) for b in books)]
+    if workspace:
+        metas = [m for m in metas if _matches_workspace(m, workspace)]
+    if books is not None and len(metas) > top_k:
+        raise ValueError("top_k 必须至少等于匹配的书籍数，才能覆盖每本书")
     if not metas:
-        return f"未找到匹配的书籍：{book}"
-    meta = metas[0]
-
-    idx_dir = get_book_index_dir(config.index_dir, Path(meta.book_path))
-    if meta.genre != "knowledge":
-        return f"概念索引仅对 knowledge 体裁构建；该书为 {meta.genre}，可用 get_book_summaries：{meta.book_path}"
-    status_path = idx_dir / "summary_status.json"
-    if status_path.is_file():
-        status = json.loads(status_path.read_text(encoding="utf-8"))
-        if (not status.get("concepts_complete") or status.get("book_hash") != meta.book_hash
-                or status.get("genre") != meta.genre):
-            return f"概念索引未构建或已过期，请运行 book-rag-mcp summarize：{meta.book_path}"
-        if status.get("concept_count") == 0:
-            return f"书中未检索到概念条目：{meta.book_path}"
-    if not (idx_dir / "concepts.json").is_file():
-        return f"概念索引未构建，请配置 LLM 后运行 book-rag-mcp summarize：{meta.book_path}"
-    loaded = load_concept_index(idx_dir, get_embeddings(meta.model_name))
-    if loaded is None:
-        return f"概念索引未构建（需配置 LLM 后重建索引）：{meta.book_path}"
-    vector_store, concepts = loaded
-    if not concepts:
-        return f"该书暂无概念条目：{meta.book_path}"
-
-    hits = vector_store.similarity_search_with_score(query, k=min(top_k, len(concepts)))
-    lines = [f"找到 {len(hits)} 条相关概念：", ""]
-    for i, (doc, distance) in enumerate(hits, start=1):
-        lines.append(
-            _format_concept_hit(
-                i, Concept(text=doc.page_content, **doc.metadata), _to_similarity(distance)
-            )
-        )
-        lines.append("")
-    return "\n".join(lines).rstrip()
+        return f"未找到匹配的书籍：{book or books or workspace or '全库'}"
+    candidates, notices = [], []
+    for meta in metas:
+        idx_dir = get_book_index_dir(config.index_dir, Path(meta.book_path))
+        try:
+            if meta.genre != "knowledge":
+                notices.append(f"{meta.book_path}：概念索引仅对 knowledge 体裁构建。")
+                continue
+            status_path = idx_dir / "summary_status.json"
+            if status_path.exists():
+                status = json.loads(status_path.read_text(encoding="utf-8"))
+                if (not status.get("concepts_complete") or status.get("book_hash") != meta.book_hash
+                        or status.get("genre") != meta.genre):
+                    notices.append(f"{meta.book_path}：概念索引未构建或已过期。")
+                    continue
+                if status.get("concept_count") == 0:
+                    notices.append(f"{meta.book_path}：书中未检索到概念条目。")
+                    continue
+            if not (idx_dir / "concepts.json").is_file():
+                notices.append(f"{meta.book_path}：概念索引未构建。")
+                continue
+            loaded = load_concept_index(idx_dir, get_embeddings(meta.model_name))
+            if loaded is None:
+                notices.append(f"{meta.book_path}：概念索引未构建。")
+                continue
+            vector_store, concepts = loaded
+            for doc, distance in vector_store.similarity_search_with_score(
+                    query, k=min(top_k, len(concepts))) if concepts else []:
+                candidates.append((float(distance), Concept(text=doc.page_content, **doc.metadata),
+                                   meta.book_hash, reading.citation_revision(
+                                       meta.book_hash, meta.build_fingerprint)))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            notices.append(f"{meta.book_path}：概念索引读取故障：{exc}")
+    candidates.sort(key=lambda hit: hit[0])
+    selected = (_limit_with_coverage(candidates, top_k, source=lambda hit: hit[1].source)
+                if books is not None else candidates[:top_k])
+    lines = [f"找到 {len(selected)} 条相关概念；以下是离线加工的定位线索，不是原文证据。"]
+    previous_source = None
+    if group_by_book:
+        selected.sort(key=lambda hit: hit[1].source)
+    for i, (distance, concept, version, revision) in enumerate(selected, 1):
+        if group_by_book and previous_source != concept.source:
+            lines.append(f"## {concept.source}")
+            previous_source = concept.source
+        lines.extend([_format_concept_hit(i, concept, _to_similarity(distance)),
+                      (f"book_hash: {version} · index_revision: {revision}；"
+                       "请用 get_passage 或章节原文核对。")])
+    if notices:
+        lines.extend(["覆盖缺口：", *notices,
+                      "可改用正文检索；配置 LLM 后运行 book-rag-mcp summarize 补建概念。"])
+    return "\n\n".join(lines)
 
 
 # 工具封装（create_mcp 内的同名 def）会遮蔽模块级实现，提前捕获引用
@@ -494,6 +589,7 @@ _refresh_impl = refresh_book_index
 _structure_impl = get_book_structure
 _within_section_impl = search_within_section
 _section_content_impl = get_section_content
+_passage_impl = get_passage
 _concepts_impl = retrieve_concepts
 _summaries_impl = get_book_summaries
 _topics_impl = search_by_topic
@@ -586,7 +682,10 @@ def create_mcp(config: BookRagConfig | None = None) -> FastMCP:
         return _within_section_impl(query, book, section, config=config, top_k=top_k)
 
     @mcp.tool
-    def get_section_content(book: str, section: str, offset: int = 0) -> str:
+    def get_section_content(book: str, section: str = "", offset: int = 0,
+                            section_id: str | None = None, book_hash: str | None = None,
+                            limit: int = SECTION_CONTENT_LIMIT,
+                            index_revision: str | None = None) -> str:
         """拉取指定书籍某章节的原文（按阅读顺序聚合，内容全部来自书籍本身）。
 
         单次最多返回 15,000 字；超长章会被截断，返回末尾会提示 offset，
@@ -597,7 +696,21 @@ def create_mcp(config: BookRagConfig | None = None) -> FastMCP:
             section: 章节路径（支持前缀匹配），可先用 get_book_structure 确认章节名。
             offset: 起始字符偏移（0 起），用于超长章续取；首次调用省略即可。
         """
-        return _section_content_impl(book, section, config=config, offset=offset)
+        return _section_content_impl(book, section, config=config, offset=offset,
+                                     section_id=section_id, book_hash=book_hash, limit=limit,
+                                     index_revision=index_revision)
+
+    @mcp.tool
+    def get_passage(book: str, position: int, book_hash: str,
+                    index_revision: str, context_paragraphs: int = 1) -> str:
+        """用检索结果的 source、position、book_hash、index_revision 获取原文及上下文。
+
+        context_paragraphs 为前后各补充段数（0–5），默认1。单次最多15000字，
+        超长段落使用返回的 section_id 和 offset 调用 get_section_content 续读。
+        版本变化会拒绝旧指针，请重新检索。引用本工具原文，不能引用概念摘要冒充原文。
+        """
+        return _passage_impl(book, position, book_hash, config=config,
+                             context_paragraphs=context_paragraphs, index_revision=index_revision)
 
     @mcp.tool
     def search_by_topic(query: str, top_k: int = 3, per_book: int = 2) -> str:
@@ -621,7 +734,9 @@ def create_mcp(config: BookRagConfig | None = None) -> FastMCP:
         return _summaries_impl(book, config=config, section=section, offset=offset, limit=limit)
 
     @mcp.tool
-    def retrieve_concepts(query: str, book: str, top_k: int = 5) -> str:
+    def retrieve_concepts(query: str, book: str | None = None, top_k: int = 5,
+                          books: list[str] | None = None, workspace: str | None = None,
+                          group_by_book: bool = False) -> str:
         """按概念 / 框架 / 术语 / 心智模型检索书籍，返回锚定章节的概念条目与原文指针（Markdown）。
 
         概念索引随索引构建离线生成；未构建时（如未配置 LLM 的旧索引）返回提示，
@@ -632,6 +747,7 @@ def create_mcp(config: BookRagConfig | None = None) -> FastMCP:
             book: 书籍过滤参数，支持书名 / 路径的部分匹配。
             top_k: 最多返回的概念条数。
         """
-        return _concepts_impl(query, book, config=config, top_k=top_k)
+        return _concepts_impl(query, book, config=config, top_k=top_k, books=books,
+                              workspace=workspace, group_by_book=group_by_book)
 
     return mcp

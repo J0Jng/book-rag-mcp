@@ -293,7 +293,7 @@ def test_get_section_content_aggregates_chunks(config: BookRagConfig):
     assert "第一章 启程" not in out
     original = (config.library_path / "sample_book.txt").read_text(encoding="utf-8")
     for line in out.splitlines():
-        if line and not line.startswith("#"):
+        if line and not line.startswith(("#", "book_hash:", "（")):
             assert line in original  # 除标题行外全部来自书籍原文
 
 

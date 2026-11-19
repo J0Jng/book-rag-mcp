@@ -277,7 +277,7 @@ def test_api_search_returns_results_with_fields(
         (indexed_config.library_path / "sample_book.txt").read_text(encoding="utf-8"),
     ]
     for r in results:
-        assert set(r) == {
+        assert set(r) >= {
             "content",
             "book",
             "section",

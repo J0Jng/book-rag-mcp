@@ -338,6 +338,12 @@
         badge.textContent = book.indexed ? "已索引" : "未索引";
         li.appendChild(path);
         li.appendChild(badge);
+        if (book.indexed) {
+          var read = document.createElement("a");
+          read.href = "/read?book=" + encodeURIComponent(book.path);
+          read.textContent = "阅读原文";
+          li.appendChild(read);
+        }
         list.appendChild(li);
       });
     });
@@ -459,6 +465,12 @@
       var citation = document.createElement("div");
       citation.className = "muted";
       citation.textContent = "source: " + r.source + " · position: " + r.position;
+      if (r.reader_url) {
+        var read = document.createElement("a");
+        read.href = r.reader_url;
+        read.textContent = " 定位并阅读上下文";
+        citation.appendChild(read);
+      }
 
       var content = document.createElement("p");
       content.className = "result-content";

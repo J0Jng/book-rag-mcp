@@ -81,7 +81,7 @@ def test_long_section_is_truncated_with_offset_hint(config: BookRagConfig):
     assert full[:SECTION_CONTENT_LIMIT] in out
     assert out.split("\n\n", 1)[1].split("\n\n（", 1)[0] == full[:SECTION_CONTENT_LIMIT]
     # 输出体量受控（正文上限 + 少量标题 / 提示文字）
-    assert len(out) < SECTION_CONTENT_LIMIT + 500
+    assert len(out) < SECTION_CONTENT_LIMIT + 800
 
 
 def test_offset_continues_from_exact_position(config: BookRagConfig):
@@ -135,6 +135,7 @@ def test_missing_snapshot_requests_refresh(config: BookRagConfig):
     """旧索引不能通过带重叠片段伪造原文。"""
     idx_dir = index_mod.get_book_index_dir(config.index_dir, Path("长章之书.md"))
     (idx_dir / index_mod.SECTIONS_FILENAME).unlink()
+    (idx_dir / index_mod.READING_FILENAME).unlink()
     assert "请刷新索引" in mcp_server.get_section_content("长章之书", "第四章", config=config)
 
 

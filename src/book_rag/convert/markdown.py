@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -33,7 +34,6 @@ from book_rag.io.matter_titles import (
 from book_rag.io.parsers import (
     _EPUB_SKIP_NAMES,
     _is_toc_page,
-    _strip_contents_prefix,
 )
 
 #: 源格式 → 是否支持
@@ -347,6 +347,10 @@ def epub_to_markdown(path: Path) -> tuple[str, ConvertResult]:
 
     spine_ids = [entry for entry, _ in (reader.spine or [])]
     items_by_id = {item.id: item for item in reader.get_items()}
+    # Footnotes and appendices can be outside the reading spine. Preserve their text
+    # after the spine rather than silently dropping readable document resources.
+    spine_ids += [item.id for item in items_by_id.values()
+                  if item.get_type() == 9 and item.id not in spine_ids]
 
     lines: list[str] = [f"# {book_title}", ""] if flat_mode else []
     last_heading: str | None = None
@@ -358,26 +362,24 @@ def epub_to_markdown(path: Path) -> tuple[str, ConvertResult]:
             continue
         file_name = (item.file_name or "").replace("\\", "/").lstrip("/")
         stem_name = file_name.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
-        if stem_name in _EPUB_SKIP_NAMES or stem_name.startswith("cover"):
+        raw_text = _epub_text(item)
+        soup = _soup_of(item)
+        navs = soup.find_all("nav")
+        for nav in navs:
+            nav.decompose()
+        if navs and not soup.get_text().strip():
+            result.dropped_docs.append(f"{file_name}(跳过：EPUB 导航)")
+            continue
+        if (stem_name in _EPUB_SKIP_NAMES or stem_name.startswith("cover")) and not raw_text.strip():
             result.dropped_docs.append(f"{file_name}(跳过：封面/导航)")
             continue
 
         entry = by_path.get(file_name) or by_basename.get(file_name.rsplit("/", 1)[-1])
         raw_text = _epub_text(item)
-        if _is_toc_page_from(raw_text):
-            result.dropped_chars += len(_normalize_text(raw_text))
-            result.dropped_docs.append(f"{file_name}(跳过：目录页)")
-            continue
-
-        text = _normalize_text(_strip_contents_prefix(raw_text))
+        text = _normalize_text(raw_text)
         # 章节名优先级：目录条目 → 文档内首个 heading（文件名只在兜底时用）
         title = entry.title if entry else _first_heading_text(item)
-        if title and _is_matter_title(title):
-            result.dropped_chars += len(text)
-            result.dropped_docs.append(f"{file_name}(跳过：{title})")
-            continue
-
-        if len(text) < _MIN_BODY_CHARS:
+        if not text:
             if entry is not None and entry.level == 1 and title:
                 # 空节（如「第一部分」只有标题、正文在下一文档）：保留 heading
                 # 以维持层级，否则后续章会失去父级、路径退化为裸章名
@@ -392,14 +394,8 @@ def epub_to_markdown(path: Path) -> tuple[str, ConvertResult]:
             continue
 
         if not title:
-            # 无章节名可依：一律不入正文（否则 5000 字的目录页、版权页会被
-            # 并进上一章，直接污染检索）。原因 + 预览记入报告，便于人工复核。
-            result.dropped_chars += len(text)
-            preview = text[:40].replace("\n", " ")
-            result.dropped_docs.append(
-                f"{file_name}(跳过：{_untitled_reason(text)}｜{preview})"
-            )
-            continue
+            title = f"未命名文段 {file_name}"
+            result.notes.append(f"保留未命名文本：{file_name}")
 
         heading_level = entry.level if entry else 2
         if heading_level >= 3:
@@ -408,7 +404,7 @@ def epub_to_markdown(path: Path) -> tuple[str, ConvertResult]:
             result.notes.append(f"{title} 原为小节级，提升为章级")
 
         _strip_leading_heading(item, title)
-        body = _normalize_text(_strip_contents_prefix(_epub_text(item)))
+        body = _normalize_text(_epub_text(item))
         result.source_chars += len(body) + len(title)
 
         marker = "#" * heading_level
@@ -646,6 +642,9 @@ def _write_conversion_map(
                 "dropped_docs": result.dropped_docs,
                 "dropped_chars": result.dropped_chars,
                 "notes": result.notes,
+                "conversion_version": 2,
+                "output_hash": hashlib.sha256(Path(result.output).read_text(
+                    encoding="utf-8").encode("utf-8")).hexdigest(),
             }
         )
     # 保留本次未扫到但历史上转换过的条目，避免增量转换丢映射

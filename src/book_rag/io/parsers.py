@@ -39,6 +39,7 @@ class BookSection:
     level: int
     text: str
     position: int
+    section_id: str = ""
 
 
 @dataclass

@@ -155,11 +155,11 @@ def test_build_book_index_writes_cleaning_report(config: BookRagConfig):
     assert any("清晨的雾气" in text for text in texts)
     assert all("推荐序内容" not in text and "感谢所有" not in text for text in texts)
 
-    # 目录树顶层不应出现被剥的 front/back matter
+    # 阅读目录保留未参与检索的 front/back matter
     toc = json.loads((idx_dir / "toc.json").read_text(encoding="utf-8"))
     top_names = {child["name"] for child in toc["children"]}
-    assert "推荐序" not in top_names
-    assert "致谢" not in top_names
+    assert "推荐序" in top_names
+    assert "致谢" in top_names
     assert "第一章 起点" in top_names
 
 

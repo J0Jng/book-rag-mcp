@@ -1,0 +1,35 @@
+{
+  "transport": "stdio",
+  "external_llm_used": false,
+  "checks": [
+    "instructions",
+    "ten_tool_schemas",
+    "book_listing",
+    "full_structure",
+    "search_citation",
+    "passage_original",
+    "section_pagination",
+    "stale_version_rejected",
+    "stale_revision_rejected",
+    "multibook_concept_missing_fallback"
+  ],
+  "tools": [
+    "search_book_knowledge",
+    "list_indexed_books",
+    "refresh_book_index",
+    "get_book_structure",
+    "search_within_section",
+    "get_section_content",
+    "get_passage",
+    "search_by_topic",
+    "get_book_summaries",
+    "retrieve_concepts"
+  ],
+  "sample": {
+    "source": "library/斯坦福大学人生设计课.md",
+    "book_hash": "21a7d6f8c703ba1d9d704aed5644419dd2c8a8dc3cdd2f26c6fe16ae2dee71ac",
+    "position": 249,
+    "section_id": "s52",
+    "index_revision": "537fc2ab36c417869bb41213695f18e8f057e42119a3e06b54bafef6d97f54ea"
+  }
+}

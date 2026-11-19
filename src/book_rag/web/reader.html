@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原文阅读 · Book-RAG</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;background:#f5f3ee;color:#292b27}
+*{box-sizing:border-box}body{margin:0}header{padding:18px 28px;border-bottom:1px solid #c9c7be;display:flex;gap:24px;align-items:center}a{color:#37705e}header small{margin-left:auto;color:#666}
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr);max-width:1380px;margin:auto}aside{padding:24px 16px;height:calc(100vh - 70px);overflow:auto;position:sticky;top:0;border-right:1px solid #d8d5cd}aside button{display:block;width:100%;text-align:left;margin:4px 0;padding:9px;border:0;background:transparent;cursor:pointer;border-radius:5px}aside button.active{background:#dce7dd;color:#244c3e}aside small{display:block;color:#777}
+main{max-width:850px;width:100%;padding:35px 48px 70px;margin:auto}h1{font:600 27px/1.5 system-ui;overflow-wrap:anywhere}.meta{font-size:12px;color:#6c7166;overflow-wrap:anywhere}#text{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.95 Georgia,"Noto Serif SC",serif;margin-top:32px}mark{background:#f4da85;color:#272722;padding:2px 0;scroll-margin-top:50px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}button{font:inherit;color:inherit;border:1px solid #aeb9af;border-radius:6px;padding:8px 14px;background:#fafaf7;cursor:pointer}button:disabled{opacity:.45;cursor:default}.notice{padding:15px;border:1px solid #c6b98c;background:#fff8df;color:#635028;border-radius:6px}#error:empty{display:none}#error{margin:18px 0}#copy-status{font-size:13px}
+@media(max-width:760px){.layout{display:block}aside{height:auto;max-height:220px;position:static;border-bottom:1px solid #ccc}main{padding:24px}header{padding:15px;flex-wrap:wrap}header small{margin:0}#text{font-size:18px}}
+@media(prefers-color-scheme:dark){:root{background:#21251f;color:#e3e5dc}header,aside{border-color:#484e42}a{color:#9ac7a7}button{background:#30382e;border-color:#596a52}aside button.active{background:#3e5240;color:#edffee}.meta,header small,aside small{color:#a7b09f}.notice{background:#403a29;color:#f1dda3}}
+</style>
+<header><a href="/">← 书库</a><strong>Book-RAG / 原文阅读</strong><small>归一后的文本 · 不代表原书排版与页码</small></header>
+<div class="layout"><aside aria-label="章节目录" id="toc"></aside><main>
+<div id="error" class="notice" role="alert"></div><h1 id="heading">正在读取原文…</h1><div id="meta" class="meta"></div>
+<div class="actions"><button id="prev">上一章</button><button id="next">下一章</button><button id="beginning" disabled>从章首阅读</button><button id="copy" disabled>复制引用</button><span id="copy-status" role="status"></span></div>
+<details id="citation-panel" hidden><summary>原文与出处（可手动复制）</summary><textarea id="citation-text" aria-label="原文引用与出处" readonly rows="9" style="width:100%;margin:12px 0;font:14px/1.6 monospace"></textarea></details><div id="text"></div><div class="actions"><button id="more" hidden>继续本章</button></div>
+</main></div>
+<script>
+'use strict';
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+let data, current, nextOffset=null, chunks=[], selected=null, loading=false, generation=0;
+const start=Math.max(0,Number(q.get('start_char'))||0), end=Math.max(start,Number(q.get('end_char'))||start);
+async function api(path,params){const r=await fetch(path+'?'+params);const d=await r.json();if(!r.ok)throw new Error(d.detail||'读取失败');return d;}
+function params(extra={}){return new URLSearchParams({book:data?.source||q.get('book')||'',book_hash:data?.book_hash||q.get('book_hash')||'',index_revision:data?.index_revision||q.get('index_revision')||'',...extra});}
+function showError(e){$('error').textContent=e.message;}
+function renderText(scrollToHit){const root=$('text');root.replaceChildren();let marked=false;
+ for(const part of chunks){const chars=Array.from(part.text),a=Math.max(0,start-part.start_char),b=Math.min(chars.length,end-part.start_char);
+  if(selected===q.get('section_id')&&a<b){root.append(document.createTextNode(chars.slice(0,a).join('')));const mark=document.createElement('mark');mark.textContent=chars.slice(a,b).join('');root.append(mark,document.createTextNode(chars.slice(b).join('')));marked=true;}
+  else root.append(document.createTextNode(part.text));}
+ if(scrollToHit){if(marked)root.querySelector('mark').scrollIntoView({block:'center',behavior:'instant'});else $('heading').scrollIntoView({block:'start'});}
+}
+async function loadSection(id,offset=0,append=false){const run=++generation;loading=true;$('more').disabled=true;$('error').textContent='';
+ try{const part=await api('/api/books/content',params({section_id:id,offset:String(offset)}));if(run!==generation)return;
+  current=part;$('copy').disabled=false;$('beginning').disabled=false;selected=id;nextOffset=part.next_offset;if(!append)chunks=[];chunks.push(part);
+  $('heading').textContent=part.section;$('meta').textContent=part.source+' · '+part.section_id+' · 版本 '+part.book_hash.slice(0,12)+(part.indexed?'':' · 本章未参与检索');
+  renderText(!append);$('copy-status').textContent='';$('citation-panel').hidden=true;$('more').hidden=nextOffset===null;const i=data.sections.findIndex(s=>s.section_id===id);$('prev').disabled=i<=0;$('next').disabled=i===data.sections.length-1;
+  document.querySelectorAll('#toc button').forEach(b=>b.classList.toggle('active',b.dataset.id===id));
+  const url=new URL(location.href);url.search=params({section_id:id,...(id===q.get('section_id')?{start_char:start,end_char:end}:{})});history.replaceState(null,'',url);
+ }catch(e){showError(e);}finally{if(run===generation){loading=false;$('more').disabled=false;}}
+}
+async function init(){try{if(q.get('book_hash')&&!q.get('index_revision'))throw new Error('旧引用缺少索引修订标识，请重新检索或浏览当前版本');data=await api('/api/books/structure',params());for(const s of data.sections){const b=document.createElement('button');b.textContent=s.path;b.dataset.id=s.section_id;
+ if(!s.indexed){const small=document.createElement('small');small.textContent='未参与检索 · 可阅读';b.append(small);}b.onclick=()=>loadSection(s.section_id);$('toc').append(b);}
+ const id=q.get('section_id')||data.sections[0]?.section_id;if(!id)throw new Error('本书没有可阅读章节');await loadSection(id,Math.max(0,start-1500));
+ }catch(e){$('heading').textContent='无法定位原文';showError(e);if(q.get('book_hash')){const b=document.createElement('button');b.textContent='浏览当前版本（取消旧引用定位）';b.onclick=()=>{location.href='/read?'+new URLSearchParams({book:q.get('book')||''});};$('error').append(document.createElement('br'),b);}}}
+$('prev').onclick=()=>{const i=data.sections.findIndex(s=>s.section_id===selected);if(i>0)loadSection(data.sections[i-1].section_id);};
+$('next').onclick=()=>{const i=data.sections.findIndex(s=>s.section_id===selected);if(i<data.sections.length-1)loadSection(data.sections[i+1].section_id);};
+$('beginning').onclick=()=>{if(selected)loadSection(selected);};
+$('more').onclick=()=>{if(!loading&&nextOffset!==null)loadSection(selected,nextOffset,true);};
+$('copy').onclick=async()=>{if(!current)return;const selection=window.getSelection();let text='';if(selection&&!selection.isCollapsed&&$('text').contains(selection.anchorNode)&&$('text').contains(selection.focusNode))text=selection.toString();
+ if(!text&&selected===q.get('section_id')&&end>start){text=chunks.map(p=>Array.from(p.text).slice(Math.max(0,start-p.start_char),Math.max(0,Math.min(Array.from(p.text).length,end-p.start_char))).join('')).join('');}
+ if(!text)text=chunks.map(p=>p.text).join('');
+ const citation=text+'\n\n'+current.source+' · '+current.section+' · book_hash: '+current.book_hash+' · index_revision: '+current.index_revision+'\n'+location.href;
+ $('citation-panel').hidden=false;$('citation-panel').open=true;$('citation-text').value=citation;
+ try{await navigator.clipboard.writeText(citation);$('copy-status').textContent='已生成引用；可在下方查看或手动复制';}catch(e){$('copy-status').textContent='请在下方选择引用并复制';}};
+init();
+</script>
+</html>
