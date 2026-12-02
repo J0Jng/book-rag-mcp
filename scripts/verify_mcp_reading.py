@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -18,7 +19,7 @@ def body(result):
     return "\n".join(c.text for c in result.content if c.type == "text")
 
 
-async def main():
+async def main(require_derived_indexes: bool = False, output: Path | None = None):
     root = Path(__file__).resolve().parents[1]
     params = StdioServerParameters(
         command=sys.executable, args=["-m", "book_rag.cli"], cwd=str(root),
@@ -60,21 +61,40 @@ async def main():
             "index_revision": "old",
         }))
         assert "索引修订已变更" in stale_revision
+        books = [source, "library/投资最重要的事.md"]
         concepts = body(await session.call_tool("retrieve_concepts", {
-            "query": "风险 原型", "books": [source, "library/投资最重要的事.md"],
+            "query": "风险 原型", "books": books,
             "group_by_book": True, "top_k": 5,
         }))
-        assert "定位线索" in concepts and "覆盖缺口" in concepts
+        assert "定位线索" in concepts
         report["checks"] = ["instructions", "ten_tool_schemas", "book_listing", "full_structure",
                             "search_citation", "passage_original", "section_pagination",
-                            "stale_version_rejected", "stale_revision_rejected",
-                            "multibook_concept_missing_fallback"]
+                            "stale_version_rejected", "stale_revision_rejected"]
+        groups = set(re.findall(r"(?m)^## (.+)$", concepts))
+        assert all(book in groups or f"\n{book}：" in concepts for book in books)
+        if groups == set(books):
+            assert "覆盖缺口" not in concepts
+            report["checks"].append("multibook_concept_groups")
+        else:
+            assert not require_derived_indexes and "可改用正文检索" in concepts
+            report["checks"].append("multibook_concept_missing_fallback")
+        if require_derived_indexes:
+            summary = body(await session.call_tool("get_book_summaries", {"book": source, "limit": 1}))
+            assert "离线 LLM 摘要用于定位章节" in summary and "position:" in summary
+            topic = body(await session.call_tool("search_by_topic", {"query": "topic-00", "top_k": 1}))
+            assert "以下成员片段才是书籍原文" in topic and "[阅读原文]" in topic
+            report["checks"].extend(["offline_summary_pointers", "topic_original_citations"])
         report["sample"] = {"source": source, "book_hash": version, "position": position,
                             "section_id": section_id, "index_revision": revision}
-    path = root / "docs/reports/reading-mcp-evidence.json"
+    path = output or root / "docs/reports/reading-mcp-evidence.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-derived-indexes", action="store_true")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    asyncio.run(main(args.require_derived_indexes, args.output))

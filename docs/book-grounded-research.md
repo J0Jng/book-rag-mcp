@@ -108,6 +108,12 @@ uv run --extra dev ruff check src tests scripts
 uv run python scripts/verify_reading.py
 ```
 
+补建摘要、概念和主题后，可用真实 MCP stdio 验证跨书概念分组、章节摘要指针和主题原文链接。
+
+```powershell
+uv run python scripts/verify_mcp_reading.py --require-derived-indexes --output books/_acceptance/derived-mcp.json
+```
+
 真实书库审计检查全部 chunk 与原文切片、版本及 passage 映射的一致性，并执行人生设计
 和公司研究方向的真实检索。该审计只能证明检索与定位，不替代真实 Hermes 会话验收。
 完整验收还需核对两类回答的方法应用、外部来源、引用和阅读跳转，并覆盖无依据、观点冲突、

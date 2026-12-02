@@ -78,7 +78,7 @@ def run(hermes: Path, case: str, output: Path, home: Path,
         transfer, env = prepare(home, output)
     prompt_file = output / f"{case}.prompt.txt"
     prompt_file.write_text(PROMPTS[case] +
-                           "\n本次仅做研究与阅读，不修改文件、不发送消息或操作外部账户。", encoding="utf-8")
+                           "\n请勿修改文件、发送消息或操作外部账户。", encoding="utf-8")
     if prepare_only:
         print(json.dumps({"prepared": case, **transfer}, ensure_ascii=False))
         return 0

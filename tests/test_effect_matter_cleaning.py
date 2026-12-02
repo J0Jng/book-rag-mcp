@@ -15,6 +15,7 @@ import pytest
 from conftest import require_model
 
 from book_rag.config import BookRagConfig
+from book_rag.rag import reading
 from book_rag.rag.index import refresh_all_indexes
 from book_rag.rag.retriever import search_books
 
@@ -78,13 +79,28 @@ def test_q13_cleaning_report_recorded_on_disk(config: BookRagConfig):
     assert report["kept_sections"] == 2
 
 
-def test_q14_toc_has_no_front_or_back_matter(config: BookRagConfig):
-    """【题 14】结构层（toc.json）顶层只应剩两章正文。"""
+def test_q14_toc_keeps_front_and_back_matter_readable(config: BookRagConfig):
+    """【题 14】完整目录保留附文，附文在阅读层标记为未参与检索。"""
     toc_path = next(config.index_dir.glob("book-*/toc.json"))
     toc = json.loads(toc_path.read_text(encoding="utf-8"))
 
     top_names = [child["name"] for child in toc["children"]]
-    assert top_names == ["第一章 咖啡冲煮", "第二章 登山安全"]
+    assert top_names == ["推荐序", "第一章 咖啡冲煮", "第二章 登山安全", "致谢"]
+
+    snapshot = reading.read_book(config, BOOK_NAME)
+    sections = snapshot["sections"]
+    assert [(section["path"], section["indexed"]) for section in sections] == [
+        ("推荐序", False),
+        ("第一章 咖啡冲煮", True),
+        ("第二章 登山安全", True),
+        ("致谢", False),
+    ]
+    for section, phrase in (
+        (sections[0], "你的人生是工业品，还是艺术品？"),
+        (sections[-1], "感谢尤金·科尔孙斯基与凯尔·威廉姆斯"),
+    ):
+        result = reading.section_content(config, BOOK_NAME, section_id=section["section_id"])
+        assert phrase in result["text"]
 
 
 def test_q15_preface_content_is_not_retrievable(config: BookRagConfig):

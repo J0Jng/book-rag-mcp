@@ -47,10 +47,30 @@ $('prev').onclick=()=>{const i=data.sections.findIndex(s=>s.section_id===selecte
 $('next').onclick=()=>{const i=data.sections.findIndex(s=>s.section_id===selected);if(i<data.sections.length-1)loadSection(data.sections[i+1].section_id);};
 $('beginning').onclick=()=>{if(selected)loadSection(selected);};
 $('more').onclick=()=>{if(!loading&&nextOffset!==null)loadSection(selected,nextOffset,true);};
-$('copy').onclick=async()=>{if(!current)return;const selection=window.getSelection();let text='';if(selection&&!selection.isCollapsed&&$('text').contains(selection.anchorNode)&&$('text').contains(selection.focusNode))text=selection.toString();
- if(!text&&selected===q.get('section_id')&&end>start){text=chunks.map(p=>Array.from(p.text).slice(Math.max(0,start-p.start_char),Math.max(0,Math.min(Array.from(p.text).length,end-p.start_char))).join('')).join('');}
- if(!text)text=chunks.map(p=>p.text).join('');
- const citation=text+'\n\n'+current.source+' · '+current.section+' · book_hash: '+current.book_hash+' · index_revision: '+current.index_revision+'\n'+location.href;
+$('copy').onclick=async()=>{
+ if(!current)return;
+ const root=$('text');
+ const chars=Array.from(root.textContent);
+ const loadedStart=chunks[0].start_char;
+ const selection=window.getSelection();
+ let copyStart=0, copyEnd=chars.length;
+ if(selection&&!selection.isCollapsed&&root.contains(selection.anchorNode)&&root.contains(selection.focusNode)){
+  const picked=selection.getRangeAt(0);
+  const prefix=document.createRange();
+  prefix.selectNodeContents(root);
+  prefix.setEnd(picked.startContainer,picked.startOffset);
+  copyStart=Array.from(prefix.toString()).length;
+  prefix.setEnd(picked.endContainer,picked.endOffset);
+  copyEnd=Array.from(prefix.toString()).length;
+ }else if(selected===q.get('section_id')&&end>start){
+  copyStart=Math.max(0,start-loadedStart);
+  copyEnd=Math.min(chars.length,end-loadedStart);
+  if(copyStart>=copyEnd){copyStart=0;copyEnd=chars.length;}
+ }
+ const text=chars.slice(copyStart,copyEnd).join('');
+ const link=new URL(location.href);
+ link.search=params({section_id:selected,start_char:loadedStart+copyStart,end_char:loadedStart+copyEnd});
+ const citation=text+'\n\n'+current.source+' · '+current.section+' · book_hash: '+current.book_hash+' · index_revision: '+current.index_revision+'\n'+link.href;
  $('citation-panel').hidden=false;$('citation-panel').open=true;$('citation-text').value=citation;
  try{await navigator.clipboard.writeText(citation);$('copy-status').textContent='已生成引用；可在下方查看或手动复制';}catch(e){$('copy-status').textContent='请在下方选择引用并复制';}};
 init();

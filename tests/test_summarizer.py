@@ -148,7 +148,8 @@ def test_system_prompt_contains_anti_fabrication_constraints():
 
     system = llm.calls[0][0]
     assert "绝不编造" in system
-    assert "[未检测到]" in system
+    assert "拿不准的条目略去" in system
+    assert "任一数组没有适用条目时填 []" in system
     assert "JSON" in system
 
 
