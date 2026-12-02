@@ -2,7 +2,7 @@
 
 接入各种 AI Agent 的**书籍 RAG** MCP 服务。基于 **FastMCP + LangChain**，把本地书籍库（EPUB / TXT / Markdown）变成可检索的知识源，通过标准 MCP 协议暴露给任何支持 MCP 的 Agent（Claude Code / Codex / Cursor / Hermes / 自研 Agent 等）。
 
-> **当前阶段：原文研究链路与本地阅读已实现。** 真实书库五本 Markdown、3,290 个 chunk 已完成全文迁移与逐片段定位核对；新增 `get_passage`、版本化引用及阅读页。原有 S1–S6 摘要/概念/主题验证属于迁移前记录，当前派生索引需显式补建。真实 Hermes 研究会话的验收状态见 [研究与阅读验收报告](docs/reports/book-grounded-research-acceptance.md)。
+> **当前阶段：原文研究链路与本地阅读已实现。** 本地五本书的 3,290 个片段已完成逐段原文定位核对，支持 `get_passage`、版本化引用和阅读页。全文迁移后已补建并核对 485 条章节摘要、2,866 条概念和 8 个主题。真实 Hermes 研究会话的验收状态见 [研究与阅读验收报告](docs/reports/book-grounded-research-acceptance.md)。
 
 ## 基于书籍研究现实问题
 
