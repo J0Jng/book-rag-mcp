@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -124,3 +125,62 @@ def test_default_bot_runner_keeps_existing_home_model_and_tools(tmp_path, monkey
     assert "-m" not in command and "--model" not in command and "-t" not in command
     result = json.loads((output / "life.run.json").read_text(encoding="utf-8"))
     assert result["mode"] == "default_bot" and not result["accepted"]
+
+
+@pytest.mark.parametrize("connection_error", [ConnectionRefusedError, TimeoutError])
+def test_reader_off_runner_checks_local_port_before_and_after(tmp_path, monkeypatch, connection_error):
+    verifier = script("verify_hermes")
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump({
+        "mcp_servers": {"book-rag": {"env": {"BOOK_RAG_READER_BASE_URL": "http://127.0.0.1:7878"}}},
+    }), encoding="utf-8")
+    events = []
+
+    def offline(address, **kwargs):
+        events.append(address)
+        raise connection_error
+
+    def run(*args, **kwargs):
+        events.append("hermes")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(verifier.socket, "create_connection", offline)
+    monkeypatch.setattr(verifier.subprocess, "run", run)
+    assert verifier.run(Path("hermes.cmd"), "reader_off", tmp_path, tmp_path, default_bot=True) == 0
+    assert events == [("127.0.0.1", 7878), "hermes", ("127.0.0.1", 7878)]
+    record = json.loads((tmp_path / "reader_off.run.json").read_text(encoding="utf-8"))
+    assert record["reader_reachable_before"] is record["reader_reachable_after"] is False
+
+
+def test_reader_off_runner_detects_a_live_local_reader(tmp_path, monkeypatch):
+    verifier = script("verify_hermes")
+    monkeypatch.setattr(verifier, "local_reader_reachable", lambda _: True)
+    monkeypatch.setattr(verifier.subprocess, "run", lambda *a, **kw: pytest.fail("reader is live"))
+    with pytest.raises(ValueError, match="端口仍在监听"):
+        verifier.run(Path("hermes.cmd"), "reader_off", tmp_path, tmp_path, default_bot=True)
+
+
+def test_review_accepts_no_tools_only_for_the_recorded_session(tmp_path, monkeypatch):
+    reviewer = script("review_hermes")
+    monkeypatch.setattr(reviewer, "_list_indexed_metas", lambda *_: [])
+    config = SimpleNamespace(index_dir=tmp_path, library_path=tmp_path)
+    trace = tmp_path / "casual.jsonl"
+    final = {"type": "result", "session_id": "casual-session", "text": "你好！"}
+    trace.write_text(json.dumps(final), encoding="utf-8")
+    with sqlite3.connect(tmp_path / "state.db") as connection:
+        connection.executescript("""
+            CREATE TABLE sessions (id TEXT PRIMARY KEY);
+            CREATE TABLE messages (id INTEGER, tool_name TEXT, content TEXT, tool_call_id TEXT,
+                                   session_id TEXT, role TEXT);
+            INSERT INTO messages VALUES (1, 'mcp__book_rag__list_indexed_books', 'test', 'call',
+                                         'other-session', 'tool');
+        """)
+        with pytest.raises(ValueError, match="找不到指定测试会话"):
+            reviewer.review(trace, config, tmp_path)
+        connection.execute("INSERT INTO sessions VALUES (?)", (final["session_id"],))
+    review = reviewer.review(trace, config, tmp_path)
+    assert review["stored_tool_messages"] == 0 and not review["book_rag_used"]
+    trace.write_text("\n".join(map(json.dumps, [
+        {"type": "tool_use", "name": "mcp__book_rag__list_indexed_books"}, final,
+    ])), encoding="utf-8")
+    with pytest.raises(ValueError, match="日志有工具活动"):
+        reviewer.review(trace, config, tmp_path)

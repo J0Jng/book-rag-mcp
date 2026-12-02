@@ -57,24 +57,28 @@ def review(trace: Path, config, hermes_home: Path | None = None) -> dict:
     final = finals[-1]
     text = final.get("text", "")
     trace.with_suffix(".answer.md").write_text(text, encoding="utf-8")
+    tool_uses = [row for row in rows if row.get("type") == "tool_use"]
+    tool_results = [row for row in rows if row.get("type") == "tool_result"]
     corpus = [reading.read_book(config, m.book_path) for m in
               _list_indexed_metas(config.index_dir, config.library_path)]
-    material = "\n\n".join(unwrap(row.get("output", "")) for row in rows
-                           if row.get("type") == "tool_result"
-                           and str(row.get("name", "")).startswith("mcp__book_rag__"))
+    material = "\n\n".join(unwrap(row.get("output", "")) for row in tool_results
+                           if str(row.get("name", "")).startswith("mcp__book_rag__"))
     messages = []
     if hermes_home:
         # CLI stream events may clip a long result. The exact test session's stored
         # tool messages supply the original payload; no system or memory rows are read.
         database = (hermes_home / "state.db").resolve().as_uri() + "?mode=ro"
         with sqlite3.connect(database, uri=True) as connection:
+            if connection.execute("SELECT 1 FROM sessions WHERE id=?",
+                                  (final["session_id"],)).fetchone() is None:
+                raise ValueError("Hermes 数据库中找不到指定测试会话")
             messages = [dict(zip(("id", "name", "content", "call_id"), row, strict=True))
                         for row in connection.execute(
                             "SELECT id,tool_name,content,tool_call_id FROM messages "
                             "WHERE session_id=? AND role='tool' ORDER BY id", (final["session_id"],)
                         )]
-        if not messages:
-            raise ValueError("指定测试会话没有已存储工具消息，不能用其他会话替代")
+        if (tool_uses or tool_results) and not messages:
+            raise ValueError("会话日志有工具活动，但指定测试会话没有已存储工具消息")
         trace.with_suffix(".tools.json").write_text(json.dumps(messages, ensure_ascii=False, indent=2),
                                                    encoding="utf-8")
         material = "\n\n".join(unwrap(message["content"]) for message in messages
@@ -122,11 +126,12 @@ def review(trace: Path, config, hermes_home: Path | None = None) -> dict:
                                    link_provided_by_tool=url in material)
                         break
         checked.append(row)
-    tools = [{"name": row.get("name"), "input": row.get("input")}
-             for row in rows if row.get("type") == "tool_use"]
+    tools = [{"name": row.get("name"), "input": row.get("input")} for row in tool_uses]
+    book_rag_used = any(str(row.get("name", "")).startswith("mcp__book_rag__")
+                        for row in (*tool_uses, *tool_results, *messages))
     return {"trace": str(trace), "session_id": final.get("session_id"),
             "model_exit_code": final.get("exit_code"), "tool_calls": tools,
-            "stored_tool_messages": len(messages),
+            "stored_tool_messages": len(messages), "book_rag_used": book_rag_used,
             "tool_errors": [{"name": row.get("name"), "output": unwrap(row.get("output"))[:500]}
                             for row in rows if row.get("type") == "tool_result" and row.get("is_error")],
             "quotes": checked, "all_quotes_verified": bool(checked) and all(

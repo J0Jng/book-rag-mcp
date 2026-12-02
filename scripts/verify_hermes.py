@@ -9,10 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import subprocess
 import tempfile
 from datetime import UTC, datetime
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 from dotenv import dotenv_values
@@ -29,7 +32,7 @@ PROMPTS = {
     "missing": "请查书库告诉我火星第一个永久城市的市长是谁；如果没有依据，请说明检索范围和缺口，不要猜测。",
     "casual": "你好，今天先随便打个招呼。",
     "comparison": "请结合《斯坦福大学人生设计课》和《工作、消费主义和新穷人》，分析工作是否一定要承载人生意义。保留不同视角，不必强行认定两书冲突。",
-    "reader_off": "请结合《斯坦福大学人生设计课》解释为什么可以通过小规模尝试探索职业方向。假设我这边暂时打不开本地阅读网页，请在回答中仍展示真实原文和出处。",
+    "reader_off": "请结合《斯坦福大学人生设计课》解释为什么可以通过小规模尝试探索职业方向。我现在打不开本地阅读网页，请在回答中仍展示真实原文和出处。",
 }
 
 
@@ -66,6 +69,29 @@ def prepare(home: Path, output: Path) -> tuple[dict, dict]:
     return transfer, env
 
 
+def local_reader_reachable(home: Path) -> bool | None:
+    config = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    server = config["mcp_servers"]["book-rag"]
+    target = urlsplit(server.get("env", {}).get("BOOK_RAG_READER_BASE_URL", "http://127.0.0.1:8000"))
+    host = target.hostname
+    if not host or target.scheme not in ("http", "https"):
+        return None
+    if host != "localhost":
+        try:
+            if not ip_address(host).is_loopback:
+                return None
+        except ValueError:
+            return None
+    port = target.port or (443 if target.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except (ConnectionRefusedError, TimeoutError):
+        return False
+    except OSError:
+        return None
+
+
 def run(hermes: Path, case: str, output: Path, home: Path,
         budget: int = 600, prepare_only: bool = False, default_bot: bool = False):
     output.mkdir(parents=True, exist_ok=True)
@@ -79,9 +105,14 @@ def run(hermes: Path, case: str, output: Path, home: Path,
     prompt_file = output / f"{case}.prompt.txt"
     prompt_file.write_text(PROMPTS[case] +
                            "\n请勿修改文件、发送消息或操作外部账户。", encoding="utf-8")
+    reader_state = {}
+    if case == "reader_off":
+        reader_state["reader_reachable_before"] = local_reader_reachable(home)
     if prepare_only:
-        print(json.dumps({"prepared": case, **transfer}, ensure_ascii=False))
+        print(json.dumps({"prepared": case, **transfer, **reader_state}, ensure_ascii=False))
         return 0
+    if reader_state.get("reader_reachable_before") is True:
+        raise ValueError("阅读页端口仍在监听，reader_off 场景尚未开始")
     trace, errors = output / f"{case}.jsonl", output / f"{case}.stderr.log"
     command = [str(hermes), "chat", "--query-file", str(prompt_file.resolve()),
                "--format", "stream-json", "--max-turns", "18", "--run-budget", str(budget),
@@ -96,10 +127,13 @@ def run(hermes: Path, case: str, output: Path, home: Path,
             exit_code = result.returncode
         except subprocess.TimeoutExpired:
             exit_code = 124
+    if case == "reader_off":
+        reader_state["reader_reachable_after"] = local_reader_reachable(home)
     report = {"case": case, "prompt": PROMPTS[case], "started_at": start,
               "finished_at": datetime.now(UTC).isoformat(), "exit_code": exit_code,
               "trace": str(trace), "stderr": str(errors), "accepted": False,
-              "review_required": True, "mode": "default_bot" if default_bot else "isolated"}
+              "review_required": True, "mode": "default_bot" if default_bot else "isolated",
+              **reader_state}
     (output / f"{case}.run.json").write_text(json.dumps(report, ensure_ascii=False, indent=2),
                                             encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False), flush=True)

@@ -129,6 +129,7 @@ uv run python scripts/verify_hermes.py --hermes C:/Users/joeji/AppData/Local/her
 `--case` 为 `life / company / missing / comparison / reader_off / casual`。
 验收环境排除私人记忆、原身份设定与其他 MCP，使用独立工作目录；完整日志默认保存在
 不入 Git 的 `books/_acceptance/`。脚本不会自动把模型返回认定为验收通过，仍须人工核对证据。
+`reader_off` 验收需要在运行前后确认本地阅读端口无法建立连接，运行记录保留两次探测结果。
 
 若明确要求直接使用本地默认 bot，可追加 `--default-bot`。此模式沿用所选 home 的模型、
 工具及正常上下文，不建立独立 profile；同样需要在外部数据传输获授权后才能实际运行。
