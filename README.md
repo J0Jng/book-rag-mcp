@@ -55,6 +55,28 @@ Agent 可以从现实任务发现书中的方法，核对原文后结合个人�
 
 ## 快速开始
 
+### Windows 本地阅读（PowerShell）
+
+安装 `uv` 并将它加入 `PATH`。已有书库和索引时，可以从任意目录用脚本的绝对路径启动：
+
+```powershell
+& 'F:\code\projects\Book-RAG\scripts\start_reader.ps1'
+```
+
+将示例路径换成实际项目路径。脚本会从项目根目录启动 Web 服务，默认使用项目内的 `books`。使用其他书库时，先在当前窗口把 `$env:BOOK_RAG_LIBRARY` 设为书库的绝对路径，并让 Hermes 使用同一个书库。等 Uvicorn 显示启动成功后打开 <http://127.0.0.1:8000>。阅读期间保持 PowerShell 窗口打开，按 `Ctrl+C` 停止服务。
+
+如果提示端口 `8000` 被占用，可在 PowerShell 中用 `Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalAddress, OwningProcess` 查看监听地址和进程 ID。确认是自己启动的旧服务后，可回到原窗口按 `Ctrl+C`，或用现有 Web 命令选择其他端口：
+
+```powershell
+uv --directory 'F:\code\projects\Book-RAG' run book-rag-mcp web --host 127.0.0.1 --port 8001
+```
+
+改用 `8001` 时，在 Hermes 配置的 `mcp_servers.book-rag.env` 下加入 `BOOK_RAG_READER_BASE_URL: "http://127.0.0.1:8001"`，重启 Hermes 以重新建立 MCP 连接，再重新检索以生成对应地址的引用。如果也要让 Web 首页的检索结果使用新地址，请在启动 Web 命令前设置 `$env:BOOK_RAG_READER_BASE_URL = 'http://127.0.0.1:8001'`。
+
+如果阅读页打不开，仍可用 MCP 的 `get_passage` 核对原文和出处。传入检索结果的 `source`（对应 `book` 参数）、`position`、`book_hash` 和 `index_revision`。
+
+### 从新书库开始（Bash）
+
 ```bash
 # 1. 安装依赖（含测试与 ruff）
 uv sync --extra dev
