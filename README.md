@@ -1,39 +1,66 @@
 # Book-RAG MCP
 
-接入各种 AI Agent 的**书籍 RAG** MCP 服务。基于 **FastMCP + LangChain**，把本地书籍库（EPUB / TXT / Markdown）变成可检索的知识源，通过标准 MCP 协议暴露给任何支持 MCP 的 Agent（Claude Code / Codex / Cursor / Hermes / 自研 Agent 等）。
+[![CI](https://github.com/J0Jng/book-rag-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/J0Jng/book-rag-mcp/actions/workflows/ci.yml)
 
-> **当前阶段：原文研究链路与本地阅读已实现。** 本地五本书的 3,290 个片段已完成逐段原文定位核对，支持 `get_passage`、版本化引用和阅读页。全文迁移后已补建并核对 485 条章节摘要、2,866 条概念和 8 个主题。真实 Hermes 研究会话的验收状态见 [研究与阅读验收报告](docs/reports/book-grounded-research-acceptance.md)。
+把本地 EPUB、TXT 和 Markdown 书库变成可检索、可核对的知识源。用浏览器或 MCP 客户端搜索书籍，读取命中段落的上下文，点击引用回到原文章节并高亮对应文字。
 
-## 基于书籍研究现实问题
+[快速开始](#快速开始) · [接入 Agent](#接入-agent) · [原文阅读指南](docs/book-grounded-research.md) · [验收报告](docs/reports/book-grounded-research-acceptance.md)
 
-Agent 可以从现实任务发现书中的方法，核对原文后结合个人情况或联网事实分析；
-关键分析旁保留真实原文，引用链接打开本地章节阅读页，支持高亮、续读与复制出处。
-以本机 Hermes 为首个验收对象。接入、全文迁移、版本化引用和验证方法见
-[研究与原文阅读指南](docs/book-grounded-research.md)。
+## 快速开始
 
-检索清理仅影响索引，阅读保留归一后的全文；摘要与概念只帮助发现，不能替代原文。
-服务端继续只提供原子工具，联网与综合由外层 Agent 执行。
+### 在 Windows 上体验样书
 
-## 特性
+准备 Git 和 `uv`。下面的 PowerShell 命令使用 Python 3.12，并把仓库自带的样书放入新项目的书库。
 
-- 📚 多格式书籍解析：EPUB / TXT / Markdown（只收能直接读取文字的格式，不支持 PDF）
-- 📥 **Markdown 归一**：`convert` 子命令把 EPUB / TXT 转成带章节标题的 Markdown（`books/library/`），
-  章节结构固化在标题层级里，原始文件归档到 `books/_originals/`；索引层只走一条 Markdown 解析路径
-- 🧹 向量化前清洗：规则化剥离推荐序 / 版权页 / 致谢等 front/back matter，审计记录落 `cleaning_report.json`
-- 🔍 语义检索：LangChain + sentence-transformers **本地**嵌入 + FAISS 向量库（模型首次下载后完全离线）
-- 🌐 统一向量模型：所有语言使用 `BAAI/bge-m3`，语言保留为展示和过滤元数据
-- 🔎 Hybrid：每书向量与 BM25 候选 → 全局 RRF(k=60) → 单次 `BAAI/bge-reranker-v2-m3` 重排；`BOOK_RAG_RERANK=0` 关闭重排
-- 🗂️ workspace：库根 `workspaces.yaml` 管理多对多分组、genre 和 tags，修改元数据不重新 embedding
-- 🗺️ 结构层：目录树 + 章节内精检索 + 原文快照读取；正文单次最多 15,000 字，使用 offset 续取
-- 🧠 体裁摘要：小说剧情/人物/转折/悬念，知识类框架/术语/心智模型；可断点补建，未配置 LLM 自动降级
-- 📖 多书检索：`books` 列表与 `group_by_book` 分书取材，原有 `book` 字符串兼容，服务端不综合
-- 🧭 离线主题：复用已有向量的 KMeans + 代表片段命名；只读主题检索按书返回原文，明确标注单层聚类局限
-- 🔄 增量索引：启动自动加载，自动检测目录变化并增量更新
-- 🔌 标准 MCP：`stdio` + `HTTP/SSE` 双传输，一处开发处处接入
-- 🧩 Agent 无关：框架无关的 RAG 内核 + 薄 MCP 适配层，方便扩展其他协议
-- 🖥️ 本地 Web 界面：无需任何 Agent，浏览器里批量转换书籍 + 语义搜索查看
+```powershell
+git clone https://github.com/J0Jng/book-rag-mcp.git
+Set-Location book-rag-mcp
+uv sync --python 3.12
+New-Item -ItemType Directory -Force books/library | Out-Null
+Copy-Item tests/fixtures/sample_book.md books/library/
+uv run book-rag-mcp index
+& ./scripts/start_reader.ps1
+```
 
-> 真实检索、延迟、摘要、跨书与主题证据见 `docs/reports/`，原定范围见 [扩充计划](docs/plans/book-rag-library-expansion-brief.md)。
+首次索引会下载本地 embedding 模型，首次检索会使用本地 reranker 模型。打开 [本地书库](http://127.0.0.1:8000)，搜索 `森林里的风声`，点击「定位并阅读上下文」。阅读页会打开《测试之书》的第二章并高亮命中的句子。选中文字后点击「复制引用」，即可取得所选原文与定位链接。按 `Ctrl+C` 停止阅读服务。
+
+![Book-RAG 阅读器打开样书第二章并高亮检索命中的原文](docs/assets/reader-sample.png)
+
+### 导入自己的书籍
+
+默认书库为项目内的 `books/`。使用其他目录时，可先在 PowerShell 中设置 `$env:BOOK_RAG_LIBRARY = 'C:/path/to/books'`。将 Markdown 放进书库的 `library/`，或用下面的命令把 EPUB、TXT 批量转成 Markdown。将示例路径替换为待转换文件所在的目录。
+
+```powershell
+uv run book-rag-mcp convert --source 'C:/path/to/incoming-books' --copy-originals
+uv run book-rag-mcp index
+```
+
+转换结果和原文件归档分别放在书库的 `library/` 和 `_originals/`。`--copy-originals` 会把原文件保留在导入目录。clone 得到的是程序和样书，本机书库和索引由使用者自行准备。
+
+### 启动本地阅读与端口排查
+
+在 Windows 上，也可以从任意目录用脚本的绝对路径启动。将下面的路径替换为实际项目路径。
+
+```powershell
+& 'C:\path\to\book-rag-mcp\scripts\start_reader.ps1'
+```
+
+在 macOS、Linux 或 WSL 中，从项目目录运行 `uv run book-rag-mcp web`。默认监听 `127.0.0.1:8000`。若 Windows 脚本提示端口占用，可运行 `Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalAddress, OwningProcess` 查看监听进程。确认是自己启动的旧服务后，可回到原窗口按 `Ctrl+C`。使用其他端口时，在项目目录运行现有 Web 命令。
+
+```powershell
+$env:BOOK_RAG_READER_BASE_URL = 'http://127.0.0.1:8001'
+uv run book-rag-mcp web --host 127.0.0.1 --port 8001
+```
+
+同时在 Hermes 配置的 `mcp_servers.book-rag.env` 下加入 `BOOK_RAG_READER_BASE_URL: "http://127.0.0.1:8001"`，重启 Hermes 并重新检索即可生成对应端口的引用。阅读页打不开时，仍可通过 MCP 的 `get_passage` 取得原文和出处。传入检索结果的 `source`（对应 `book` 参数）、`position`、`book_hash` 和 `index_revision`。
+
+## 核心能力
+
+- **整理本地书库**。将 EPUB、TXT 转为带章节的 Markdown，增量更新索引。检索清理可跳过推荐序、版权页和致谢，`cleaning_report.json` 记录处理结果，阅读页保留归一后的全文。
+- **混合检索与分书取材**。使用 `BAAI/bge-m3` 和 FAISS 做向量召回，结合 BM25 和 RRF（`k=60`），再由 `BAAI/bge-reranker-v2-m3` 精排。可按书籍、语言、workspace 和体裁缩小检索范围，并按书返回结果。
+- **核对和引用原文**。查看完整目录，按章节精检索和续读。引用绑定源文件版本、索引修订和字符区间。点击链接可定位、高亮并复制当前选区的引用。
+- **用摘要与概念寻找线索**。可按体裁离线补建章节摘要和概念，也可基于已有向量生成主题。引用前通过 `get_passage` 或章节阅读核对原文。
+- **浏览器与 MCP 共用同一书库**。可在浏览器里检索和阅读，也可通过 stdio 或 HTTP/SSE 接入支持 MCP 的 Agent。
 
 ## 架构
 
@@ -53,63 +80,6 @@ Agent 可以从现实任务发现书中的方法，核对原文后结合个人�
         └─────────────┘
 ```
 
-## 快速开始
-
-### Windows 本地阅读（PowerShell）
-
-安装 `uv` 并将它加入 `PATH`。已有书库和索引时，可以从任意目录用脚本的绝对路径启动：
-
-```powershell
-& 'F:\code\projects\Book-RAG\scripts\start_reader.ps1'
-```
-
-将示例路径换成实际项目路径。脚本会从项目根目录启动 Web 服务，默认使用项目内的 `books`。使用其他书库时，先在当前窗口把 `$env:BOOK_RAG_LIBRARY` 设为书库的绝对路径，并让 Hermes 使用同一个书库。等 Uvicorn 显示启动成功后打开 <http://127.0.0.1:8000>。阅读期间保持 PowerShell 窗口打开，按 `Ctrl+C` 停止服务。
-
-如果提示端口 `8000` 被占用，可在 PowerShell 中用 `Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalAddress, OwningProcess` 查看监听地址和进程 ID。确认是自己启动的旧服务后，可回到原窗口按 `Ctrl+C`，或用现有 Web 命令选择其他端口：
-
-```powershell
-uv --directory 'F:\code\projects\Book-RAG' run book-rag-mcp web --host 127.0.0.1 --port 8001
-```
-
-改用 `8001` 时，在 Hermes 配置的 `mcp_servers.book-rag.env` 下加入 `BOOK_RAG_READER_BASE_URL: "http://127.0.0.1:8001"`，重启 Hermes 以重新建立 MCP 连接，再重新检索以生成对应地址的引用。如果也要让 Web 首页的检索结果使用新地址，请在启动 Web 命令前设置 `$env:BOOK_RAG_READER_BASE_URL = 'http://127.0.0.1:8001'`。
-
-如果阅读页打不开，仍可用 MCP 的 `get_passage` 核对原文和出处。传入检索结果的 `source`（对应 `book` 参数）、`position`、`book_hash` 和 `index_revision`。
-
-### 从新书库开始（Bash）
-
-```bash
-# 1. 安装依赖（含测试与 ruff）
-uv sync --extra dev
-
-# 2. 配置书籍库路径 (环境变量)
-export BOOK_RAG_LIBRARY="C:/path/to/books"
-
-# 2. 书籍归一：EPUB / TXT → books/library/*.md（原始文件归档到 books/_originals/）
-#    已在 books/library/ 的 md 可跳过这一步；--copy-originals 可改为复制而非移动
-uv run book-rag-mcp convert --source "C:/path/to/incoming_books"
-
-# 2.1（可选）配置离线摘要 / 概念层用的 LLM；不配置则自动降级，TOC 与检索照常可用
-export BOOK_RAG_LLM_API_KEY="ark-xxx"
-export BOOK_RAG_LLM_BASE_URL="https://ark.cn-beijing.volces.com/api/coding/v3"
-export BOOK_RAG_LLM_MODEL="DeepSeek-V4-Pro"
-
-# 3. 构建/刷新索引（一次性；embedding 模型本地加载，首次需联网下载一次）
-uv run book-rag-mcp index
-
-# 4. 启动本地 Web 界面（浏览器打开 http://127.0.0.1:8000）
-uv run book-rag-mcp web
-
-# 5. 启动 MCP 服务 (stdio, 供 MCP 客户端接入)
-uv run book-rag-mcp
-
-# 或 HTTP/SSE 传输
-uv run book-rag-mcp --transport http
-```
-
-> embedding 与 reranker 均在本地运行；首次使用需下载两份模型，缓存后可设置 `HF_HUB_OFFLINE=1` 强制离线。只有可选的摘要/概念层调用在线 LLM。reranker 不可用时记录原因并回退 RRF，该降级不能算作 rerank 验收通过。
-
-CPU reranker 默认对同一模型的 Linear 层使用动态 INT8，并将 PyTorch 线程数设为 `min(12, CPU 数)`；CUDA 保持原生精度。可设置 `BOOK_RAG_RERANK_INT8=0` 保留 FP32，或用正整数 `BOOK_RAG_RERANK_CPU_THREADS` 调整线程数。这会影响进程共享的 PyTorch CPU 线程池。INT8 的排序效果与延迟须以真实书库验收为准；本机 FP32 未达到 5 秒预算。
-
 ## 本地 Web 界面（无需 Agent）
 
 不需要任何 Agent，直接在浏览器里操作：
@@ -126,13 +96,15 @@ Web 界面与 MCP 服务共享同一套 RAG 内核（解析 → 切分 → embed
 
 ## 接入 Agent
 
+把 Web 服务和 MCP 客户端指向同一个书库。以下配置使用 stdio，由客户端按需启动。需要 HTTP/SSE 时，在项目目录运行 `uv run book-rag-mcp --transport http`。
+
 ### Hermes (`~/.hermes/config.yaml`)
 
 ```yaml
 mcp_servers:
   book-rag:
     command: "uv"
-    args: ["--directory", "F:/code/projects/Book-RAG", "run", "book-rag-mcp"]
+    args: ["--directory", "C:/path/to/book-rag-mcp", "run", "book-rag-mcp"]
     env:
       BOOK_RAG_LIBRARY: "C:/path/to/books"
 ```
@@ -144,14 +116,14 @@ mcp_servers:
   "mcpServers": {
     "book-rag": {
       "command": "uv",
-      "args": ["--directory", "F:/code/projects/Book-RAG", "run", "book-rag-mcp"],
+      "args": ["--directory", "C:/path/to/book-rag-mcp", "run", "book-rag-mcp"],
       "env": { "BOOK_RAG_LIBRARY": "C:/path/to/books" }
     }
   }
 }
 ```
 
-研究协议以 `src/book_rag/instructions.py` 为唯一真源，通过 MCP instructions 暴露；Hermes 还需按上述指南安装常驻指令并通过真实会话验证。
+Agent 负责提出研究问题、核对书中方法并结合外部事实进行分析。MCP 提供检索与原文读取，并在初始化时返回研究协议。Hermes 的常驻指令安装方法见 [研究与原文阅读指南](docs/book-grounded-research.md#启动与-hermes-接入)。
 
 ## 暴露的 MCP 工具
 
@@ -160,7 +132,7 @@ mcp_servers:
 | `list_indexed_books` | 列出已索引书籍及语言、块数 |
 | `get_book_structure` | 返回书籍目录树（Markdown 缩进列表），先定位章节 |
 | `search_within_section` | 在指定章节内精检索原文片段 |
-| `get_passage` | 按 source、position、book_hash 读取原文完整段落及相邻上下文 |
+| `get_passage` | 按 source、position、book_hash、index_revision 读取原文及相邻段落 |
 | `get_section_content` | 读取章节原文快照，每次最多 15,000 字，按 offset 续取 |
 | `search_book_knowledge` | 全局按内容检索，返回原文片段 + 相关度 + 来源 |
 | `retrieve_concepts` | 仅知识类：检索框架/术语/心智模型条目（需离线概念索引，未建时返回提示） |
@@ -179,6 +151,8 @@ mcp_servers:
 - **主题粒度**：当前单层 KMeans 产生宽主题或混合主题，仍可能包含署名等边缘短片段；名称/描述仅概括代表片段，不能推导全簇统一观点。真正的跨书主题对齐需要后续二次聚类，本期不做。
 
 ## 开发与验证
+
+Windows 本地验收核对了 5 本书的 3,290 个索引片段，并在浏览器中验证了检索引用和选区链接。快速测试通过 312 项，真实模型效果测试通过 14 项。阅读服务关闭后，MCP 仍能读取原文。真实 Hermes 会话与待测场景详见 [研究与阅读验收报告](docs/reports/book-grounded-research-acceptance.md#2026-12-12-windows-本地收尾验收)。
 
 ```bash
 uv sync --extra dev
@@ -217,6 +191,8 @@ Web `/api/search` 接受相同筛选参数，并在 `group_by_book=true` 时附�
 每个主题内按书返回距离中心最近的原文成员，不调用 LLM 或 embedding。
 
 CI 见 `.github/workflows/ci.yml`（push / PR 跑 ruff + 快速层 pytest）。
+
+缓存两份本地模型后，可设置 `HF_HUB_OFFLINE=1` 强制离线。可用 `BOOK_RAG_RERANK=0` 关闭精排。reranker 不可用时会记录原因并回退 RRF。CPU reranker 默认对 Linear 层使用动态 INT8，PyTorch 线程数为 `min(12, CPU 数)`。可设置 `BOOK_RAG_RERANK_INT8=0` 保留 FP32，或用 `BOOK_RAG_RERANK_CPU_THREADS` 调整进程共享的 PyTorch CPU 线程数。CUDA 保持原生精度。排序和延迟结果见 [S3 验收报告](docs/reports/s3-acceptance.md)。
 
 库根可放 `jieba_dict.txt` 用户词典（如小说的实际译名），该文件不会作为书籍发现。
 词典变更后刷新只重建 BM25，检索时也会按当前词典重建过期的内存 BM25。
